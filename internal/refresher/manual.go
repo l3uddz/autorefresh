@@ -102,8 +102,9 @@ type RefreshResult struct {
 	// Matched and Refreshed are true when a match request and a refresh
 	// request went to Plex, also ones that failed.
 	Matched, Refreshed bool
-	// RefreshFailed is true when Plex answered the refresh that follows up a
-	// match with an error other than 404.
+	// RefreshFailed is true when Plex answered the manual refresh that
+	// follows up a match with an error other than 404, also when its record
+	// failed.
 	RefreshFailed bool
 	// FollowUp is the error that ended the follow-up after Plex accepted the
 	// request: a store error (ErrStore), an unavailable server, or the end of
@@ -390,10 +391,9 @@ var matchCheckDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Se
 // Checked, the result of followUpCheck, and tells whether the refresh went
 // to Plex and whether Plex answered it with an error other than 404.
 func (r *Refresher) settleMatch(ctx context.Context, item manualItem, run *serverRun, match store.AttemptResult, guid string) (RefreshResult, error) {
-	refresh, merged, err := r.followUpRefresh(ctx, item, run, match.ID, guid)
-	var res RefreshResult
-	res.Refreshed = !errors.Is(err, ErrNotSent) && !errors.Is(err, store.ErrHeld)
-	if merged {
+	refresh, ans, err := r.followUpRefresh(ctx, item, run, match.ID, guid)
+	res := RefreshResult{Refreshed: !errors.Is(err, ErrNotSent) && !errors.Is(err, store.ErrHeld), RefreshFailed: ans.failed}
+	if ans.merged {
 		// The store holds the final state of the item: Plex merged it into
 		// the item that already had the match.
 		res.Checked = true
@@ -405,9 +405,7 @@ func (r *Refresher) settleMatch(ctx context.Context, item manualItem, run *serve
 				Msg("Skipped follow-up refresh")
 			return res, nil
 		}
-		// A 404 whose record failed leaves the row, so it still gets a hold.
-		gone := errors.Is(err, plex.ErrNotFound) && !errors.Is(err, ErrStore)
-		res.RefreshFailed = res.Refreshed && !gone && refresh.Outcome != store.AttemptAccepted
+		gone := errors.Is(err, plex.ErrNotFound)
 		if end, stop := r.settleFailed(ctx, item, "refresh", err); end || gone {
 			if item.cached && !gone {
 				stop = errors.Join(stop, r.addHold(ctx, item))
@@ -530,12 +528,15 @@ func (r *Refresher) settleFailed(ctx context.Context, item manualItem, step stri
 // followUpRefresh sends and records the refresh after the accepted match
 // attempt match to guid: a manual request when run is nil, or else a
 // request of run. It returns the attempt of the refresh also with an error
-// answer, and whether Plex had merged the item (recordFollowUpGone).
-func (r *Refresher) followUpRefresh(ctx context.Context, item manualItem, run *serverRun, match int64, guid string) (store.AttemptResult, bool, error) {
+// answer, and what Plex answered. A run counts its failed refresh itself, so
+// its answer only tells whether Plex had merged the item
+// (recordFollowUpGone).
+func (r *Refresher) followUpRefresh(ctx context.Context, item manualItem, run *serverRun, match int64, guid string) (store.AttemptResult, answer, error) {
 	if run == nil {
 		return r.sendManual(ctx, item.server, item.row, item.cached, nil, guid)
 	}
-	return r.runRefresh(ctx, run, item.row, match, guid)
+	res, merged, err := r.runRefresh(ctx, run, item.row, match, guid)
+	return res, answer{merged: merged}, err
 }
 
 func (r *Refresher) logSettleFailure(item manualItem, step string, err error) {
@@ -547,9 +548,10 @@ func (r *Refresher) logSettleFailure(item manualItem, step string, err error) {
 // refresh if fm is nil, and records the result. guid is the GUID of the
 // match that the refresh follows up, or "": a 404 answer of a cached item
 // then looks up a merge (recordFollowUpGone). It returns the attempt of the
-// request, whether it recorded a merge, and the error of the request, or an
-// error that wraps ErrNotSent when it sent nothing.
-func (r *Refresher) sendManual(ctx context.Context, srv Server, it store.Item, cached bool, fm *fixMatch, guid string) (store.AttemptResult, bool, error) {
+// request, what Plex answered, and the error of the request, a store error
+// (ErrStore) when the record failed, or an error that wraps ErrNotSent when
+// it sent nothing.
+func (r *Refresher) sendManual(ctx context.Context, srv Server, it store.Item, cached bool, fm *fixMatch, guid string) (store.AttemptResult, answer, error) {
 	action, send := store.ActionRefresh, refreshSend(srv, it.RatingKey)
 	if fm != nil {
 		action, send = fm.action, matchSend(srv, it.RatingKey, fm)
@@ -558,30 +560,36 @@ func (r *Refresher) sendManual(ctx context.Context, srv Server, it store.Item, c
 		Action: action, Match: target(fm)}
 	res, err := r.sendWrite(ctx, srv, store.AttemptSpec{RatingKey: it.RatingKey, Action: action}, send)
 	if errors.Is(err, ErrNotSent) {
-		return res, false, err
+		return res, answer{}, err
 	}
+	var ans answer
+	ans.failed = err != nil && !errors.Is(err, plex.ErrNotFound)
 	req.Accepted, req.Attempt = err == nil, res
 	if err != nil {
 		req.Error = err.Error()
 	}
 	m := store.ManualRecord{Request: req, Snapshot: it, Cached: cached, Gone: errors.Is(err, plex.ErrNotFound)}
-	var merged bool
 	if m.Gone && cached && guid != "" {
-		merged, err = r.recordFollowUpGone(ctx, srv, nil, it, guid, err, func(key string) (store.Item, bool, error) {
+		ans.merged, err = r.recordFollowUpGone(ctx, srv, nil, it, guid, err, func(key string) (store.Item, bool, error) {
 			m.Merged = key
 			wroteMerge, err := r.store.RecordManual(m)
 			return it, wroteMerge, err
 		})
 	} else if _, recordErr := r.store.RecordManual(m); recordErr != nil {
-		// The error keeps the answer of Plex, so a caller can still tell a
-		// failed request.
-		err = errors.Join(fmt.Errorf("%w: %w", ErrStore, recordErr), err)
+		err = fmt.Errorf("%w: %w", ErrStore, recordErr)
 	}
 	if errors.Is(err, ErrStore) {
-		return res, false, err
+		return res, answer{failed: ans.failed}, err
 	}
 	itemEvent(log.Info(), srv.Name, r.logLibrary(it), it).Str("action", string(action)).Bool("accepted", req.Accepted).Msg("Sent manual request")
-	return res, merged, err
+	return res, ans, err
+}
+
+// answer is what Plex answered a sent request, apart from a store error of
+// its record.
+type answer struct {
+	merged bool // a 404 after a match was a merge, which the store recorded
+	failed bool // Plex answered with an error other than 404
 }
 
 func (r *Refresher) logLibrary(row store.Item) plex.Library {
