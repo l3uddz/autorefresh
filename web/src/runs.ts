@@ -147,6 +147,7 @@ export function runCounts(run: RunRecord): RunCount[] {
       { name: 'Refreshes sent', value: run.refreshed, shows: run.matched ? undefined : sentAs('refresh') },
       { name: 'Matches sent', value: run.matched },
       { name: 'Failed', value: run.failed, shows: run.matched ? undefined : failed },
+      { name: 'Fixed', value: run.fixed },
       { name: 'Skipped', value: run.skipped, shows: inGroup('skipped') },
     ];
   }
