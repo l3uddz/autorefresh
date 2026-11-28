@@ -44,7 +44,7 @@ func observe(t *testing.T, s *Store, chain []int64, at time.Time) Observation {
 // result that completes the item, and a 404. It returns their errors.
 func saveChecks(t *testing.T, s *Store, obs Observation) (check, gone error) {
 	t.Helper()
-	_, check = s.ApplyCheck(srv, item("1", 0), base, 0, obs)
+	_, check = s.ApplyCheck(srv, item("1", 0), base, 0, obs, Confirmation{})
 	if check == nil {
 		return nil, errors.New("the check saved, so the 404 was not tried")
 	}
@@ -159,7 +159,7 @@ func TestCheckSaves(t *testing.T) {
 			apply(t, a, Read{At: base.Add(-time.Hour), Items: []Item{item("1", NoSummary)}})
 			obs := observe(t, a, before(t, a, b), base)
 			held := holds(t, a)
-			if fixed, err := a.ApplyCheck(srv, item("1", 0), base, 0, obs); err != nil || !fixed {
+			if fixed, err := a.ApplyCheck(srv, item("1", 0), base, 0, obs, Confirmation{}); err != nil || !fixed {
 				t.Fatalf("fixed = %v, err = %v, want the check saved", fixed, err)
 			}
 			if h := holds(t, a); !slices.Equal(h, held) {
@@ -190,7 +190,7 @@ func TestCheckAfterTheLibraryIsGone(t *testing.T) {
 	if _, err := b.PruneSections(srv, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.ApplyCheck(srv, item("1", 0), base, 0, obs); !errors.Is(err, ErrNoItem) {
+	if _, err := a.ApplyCheck(srv, item("1", 0), base, 0, obs, Confirmation{}); !errors.Is(err, ErrNoItem) {
 		t.Errorf("check: err = %v, want ErrNoItem", err)
 	}
 	if _, _, err := a.ApplyCheckGone(srv, "1", base, SourceAuto, 0, obs, ""); !errors.Is(err, ErrNoItem) {

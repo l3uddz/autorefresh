@@ -14,6 +14,7 @@ type WrongMatchResult string
 const (
 	WrongMatchUnmatched  WrongMatchResult = "unmatched"   // Plex has no match, so nothing is compared
 	WrongMatchMismatched WrongMatchResult = "mismatched"  // no compared source agrees
+	WrongMatchConfirmed  WrongMatchResult = "confirmed"   // mismatched, but Plex confirmed the match for the path IDs
 	WrongMatchAgrees     WrongMatchResult = "agrees"      // a compared source agrees
 	WrongMatchUndecided  WrongMatchResult = "undecided"   // the paths name IDs, but no source can be compared
 	WrongMatchNoPathIDs  WrongMatchResult = "no-path-ids" // the paths name no ID
@@ -70,6 +71,29 @@ func CompareMovieIDs(guid string, files, externalIDs []string) WrongMatch {
 	return wm
 }
 
+// ConfirmedMatch returns wm as confirmed when it is mismatched or
+// undecided and c confirms the match guid for the path IDs of files, so a
+// confirmed match also clears a stored mismatched reason that no source can
+// compare. Any other result stays.
+func ConfirmedMatch(wm WrongMatch, guid string, files []string, c store.Confirmation) WrongMatch {
+	decides := wm.Result == WrongMatchMismatched || wm.Result == WrongMatchUndecided
+	if decides && c.Equal(guid, idTitles(parseIDs(files))) {
+		wm.Result = WrongMatchConfirmed
+	}
+	return wm
+}
+
+// idTitles returns the IDs as sorted "source-value" texts, the form of the
+// path IDs of a confirmation.
+func idTitles(ids []pathID) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, id.title())
+	}
+	slices.Sort(out)
+	return out
+}
+
 // pathValues returns the path IDs of files by source.
 func pathValues(files []string) map[string][]string {
 	values := map[string][]string{}
@@ -99,13 +123,14 @@ func plexValues(externalIDs []string) map[string][]string {
 }
 
 // flagWrongMatch sets the mismatched reason of the row of a listed or
-// checked movie, or marks it as undecided so the store keeps its value. It
-// returns the comparison. A series is not compared.
-func flagWrongMatch(row *store.Item, itemType string, it plex.Item) WrongMatch {
+// checked movie, or marks it as undecided so the store keeps its value. A
+// match that the confirmation c confirms is not mismatched. It returns the
+// comparison. A series is not compared.
+func flagWrongMatch(row *store.Item, itemType string, it plex.Item, c store.Confirmation) WrongMatch {
 	if itemType != plex.MovieLibrary {
 		return WrongMatch{}
 	}
-	wm := CompareMovieIDs(it.GUID, it.Files, it.ExternalIDs)
+	wm := ConfirmedMatch(CompareMovieIDs(it.GUID, it.Files, it.ExternalIDs), it.GUID, it.Files, c)
 	switch wm.Result {
 	case WrongMatchMismatched:
 		row.Reasons |= store.Mismatched

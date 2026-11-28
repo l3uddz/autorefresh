@@ -6,14 +6,14 @@ The project is in early development.
 
 ## Features
 
-Autorefresh monitors Plex movie libraries (`tv.plex.agents.movie`) and show libraries (`tv.plex.agents.series`) across one or more servers:
+Autorefresh works with Plex movie libraries (`tv.plex.agents.movie`) and show libraries (`tv.plex.agents.series`) on one or more servers.
 
-- Detects movies and shows that are unmatched or missing a summary, poster, or background art. For matched shows, it also detects unmatched regular episodes and regular episodes without a summary. Specials in season 0 do not count.
-- Refreshes one item at a time. It never triggers a library-wide "Refresh All Metadata".
-- Waits `minimum-age` before touching new items, paces requests with `refresh-delay`, and backs off retries on items that stay incomplete.
-- Flags a matched movie whose folder or file names IDs, such as `{tmdb-747059}`, that disagree with Plex (reason `mismatched`). At least one source (TMDB, IMDb, or TVDB) must be named by the paths and listed by Plex, and no such source may agree, so a shared IMDb ID outweighs a differing TMDB ID. The reason alone never makes a movie due, so a run never refreshes or re-matches a movie because of it. Another missing reason, such as a missing summary, is still refreshed as usual. A movie whose only reason is `mismatched` waits in Attention as "Needs a manual fix" until you fix the match. Refresh now in the dashboard runs the automatic fix match of a mismatched movie and applies its pick when the pick differs from the current match. The next full read finds the movies of an older cache.
-- Fixes unmatched items automatically when folder or file names include a matching ID, such as `{tmdb-747059}`, `[imdb-tt19120100]`, or `(tvdb-463649)`. Setting `tmdb-token` adds TMDB lookups for IMDb and TVDB IDs, release year and episode confirmation, and title fallback for shows.
-- Serves an optional web dashboard to watch runs live, browse incomplete and fixed items, run bulk actions, and fix matches by hand.
+- It finds movies and shows that are unmatched, or that have no summary, poster, or background art. For a matched show, it also finds regular episodes that are unmatched or have no summary. Specials in season 0 do not count.
+- It refreshes one item at a time. It never starts a "Refresh All Metadata" of a whole library.
+- It waits `minimum-age` before it touches a new item, and it waits `refresh-delay` between items. If an item stays incomplete, it waits longer before each new try.
+- It fixes an unmatched item when its folder or file name holds an ID, such as `{tmdb-747059}`, `[imdb-tt19120100]`, or `(tvdb-463649)`. If you set `tmdb-token`, it can also use TMDB to find the right match.
+- It flags a movie whose folder or file name holds an ID that Plex does not list for its match (reason `mismatched`). Autorefresh does not change the match by itself. You fix it in the dashboard.
+- It has an optional web dashboard. You can watch runs, see incomplete and fixed items, refresh many items at once, and fix matches by hand.
 
 ## Dashboard
 
@@ -48,11 +48,7 @@ The dashboard has three pages:
 - Items: Attention, Fixed, and Stopped queues with search, filters, bulk actions, and manual Fix Match.
 - Runs: run history and per-item outcomes.
 
-A wrong movie match has a pink `mismatched` reason badge, and the reason filter of Items can show only these movies. A movie whose only counted reason is `mismatched` has the queue state "Needs a manual fix"; with another reason, such as `no-art`, it keeps the usual state, such as "Due". Its item detail shows a warning with the path ID and the Plex IDs of each source that disagrees. Use Fix match there to choose the right match, or Refresh now to try the automatic fix match. Refresh now matches the movie only when the folder ID searches pick a candidate that is not the current match, and only while Plex still shows the same wrong match and the same file IDs just before the match. When the pick is the current match, for example because a file name holds an outdated ID, Refresh now sends only a refresh, and you fix the ID in the path.
-
-In the Items and Runs tables, a hand cursor shows where you can click to open details.
-Clicking anywhere on the non-interactive surface of a linked list row opens its item or run details.
-Action toasts (including errors) close automatically after 5 seconds by default (10 seconds for bulk refresh end reports), pausing while hovered or focused.
+Click a row in a table or a list to open its details. Messages about an action close after 5 seconds. A message stays open while your pointer is on it.
 
 To enable the dashboard, add a `ui` section to `config.yml`:
 
@@ -65,13 +61,29 @@ ui:
 
 The dashboard stays off when `--once` or `--dry-run` is set.
 
-Without `username` and `password`, the dashboard has no authentication. Allow access only from a trusted network or an authenticating reverse proxy. If traffic leaves a trusted network, put a reverse proxy with HTTPS in front of it. If a reverse proxy connects over plain HTTP, pass the original `Host` header. If you serve the dashboard at a sub-path such as `/autorefresh/`, redirect `/autorefresh` to `/autorefresh/` so relative links work.
+Without `username` and `password`, anyone who can reach the dashboard can use it. Open it only on a trusted network, or put a reverse proxy with a login in front of it. If the traffic leaves a trusted network, use HTTPS on the reverse proxy.
+
+If the reverse proxy connects to autorefresh over plain HTTP, pass the original `Host` header. If you serve the dashboard at a sub-path such as `/autorefresh/`, redirect `/autorefresh` to `/autorefresh/`.
+
+### Wrong movie matches
+
+A movie with the reason `mismatched` has a pink badge. Its detail page shows the ID in the path and the IDs that Plex lists. To fix it:
+
+- Click Refresh now. Autorefresh searches Plex for the ID in the path. If the search finds another movie, autorefresh applies that match.
+- If the search finds the current match, the match is right. The path holds another ID of the same film, for example an old IMDb ID. Autorefresh then remembers that the match is right and stops the flag.
+- Use Fix match to choose the match yourself. Autorefresh remembers the match that you apply, also when it is the current match.
+
+If the match or the IDs in the path change later, autorefresh compares them again.
 
 ## Docker
 
 CI publishes `l3uddz/autorefresh` to Docker Hub for `linux/amd64`, `linux/arm64`, and `linux/arm/v7`. Use `latest` or `<version>` for releases, or `main` for the latest commit on `main`.
 
-Mount a directory at `/config` to store `config.yml`, `autorefresh.db`, and `activity.log`. The container runs as non-root user `65532:65532` by default. Set `--user` (or `user:` in Compose) to match the owner of `/config`, and set `TZ` for the schedule time zone. When you enable the dashboard in Docker, set `ui.listen: ":7380"` and publish port `7380` (use `127.0.0.1:7380:7380` to limit it to a reverse proxy on the same host).
+Mount a folder at `/config`. It holds `config.yml`, `autorefresh.db`, and `activity.log`.
+
+- The container runs as the user `65532:65532`. Set `--user` (or `user:` in Compose) to the owner of the `/config` folder.
+- Set `TZ` to the time zone of your `schedule`.
+- For the dashboard, set `ui.listen: ":7380"` and publish port `7380`. Use `127.0.0.1:7380:7380` if only a reverse proxy on the same host connects to it.
 
 Docker Compose:
 
@@ -178,7 +190,9 @@ Durations use Go units such as `s`, `m`, and `h` (write 7 days as `168h`). Unkno
 | `--once` | `AUTOREFRESH_ONCE` | off | Run one check and exit |
 | `--version` | none | none | Print version information and exit |
 
-Default file paths resolve to the binary directory if `config.yml` is next to it, or to `~/.config/autorefresh` on Linux. In Docker, the image points them to `/config`. Logs are written to stderr and the log file, and tokens and server URLs are never logged. The SQLite database (`autorefresh.db`) uses WAL mode, so keep it on local POSIX storage rather than NFSv3 or SMB mounts. Outside a dry run, after a scheduled run, a Run now scan, or a `--once` run, autorefresh tries to give free space back to the file system when at least a fifth of the database and at least 1 MiB are free, such as after a removed server or library or a shorter `history-retention`. This needs SQLite's incremental auto-vacuum mode. A new database starts in that mode, and a start that is not a `--dry-run` converts an older database of at most 256 MiB (its page count times its page size) to it; autorefresh does not release the free pages of a database in another mode. Another process that reads the database at the same time can delay giving the space back. The conversion needs the file to itself, so while another autorefresh process, such as a `--once` run, has it open, it waits for a later start.
+If `config.yml` is next to the binary, the default files are in that folder. Otherwise they are in `~/.config/autorefresh` on Linux. In Docker, they are in `/config`. Logs go to the terminal and to the log file. Autorefresh never writes tokens or server URLs to the log.
+
+Keep the database file (`autorefresh.db`) on a local disk, not on a network share such as NFS or SMB. Autorefresh gives free space in the database back to the disk after a run.
 
 To test your configuration without changing anything in Plex:
 
@@ -186,52 +200,17 @@ To test your configuration without changing anything in Plex:
 autorefresh --once --dry-run
 ```
 
-A dry run still updates the database cache without recording history. If it sees a cached item that is now complete or gone from Plex, it removes that item from the cache. A later normal run then records no fixed or removed event for it.
+A dry run still updates the database, but it records no history.
 
-## Requests and library reads
+## Good to know
 
-Before each refresh or match request, autorefresh saves a write attempt in the database. This costs one database write for each request. The attempt protects its item for `timeout` plus 10 minutes after it starts, because Plex can apply a request after it answers.
+- After autorefresh sends a request for an item, the item shows as `waiting` for a short time. Plex can still apply the request after it answers.
+- If a proxy in front of Plex redirects requests, refresh and match requests fail.
+- Do not run two autorefresh processes on the same database at the same time, for example a `--once` run from cron beside the service.
 
-- While an attempt is live, the dashboard shows its item as `waiting`, and no run sends the item an automatic request. This also applies when the answer was lost, or was a 3xx, 408, 429, or 5xx answer, because Plex can still have taken the request. A request that Plex rejects (400, 401, 403, 404, or 405) ends the protection at once.
-- A library read leaves an item unchanged when an attempt for it was live during the read, and saves a hold for the item. The next read of a library with a hold is a full read. It applies the item, deletes the hold, and costs one full listing of the library. A held item stays `waiting` and gets no automatic request until then. The dashboard shows it as "Waiting · next run" when its usual wait has passed. If your `schedule` starts runs more often than every `timeout` plus 10 minutes, a library with recent requests can get a full read on every run.
-- A held item that the full listing omits while Plex still has it keeps its hold, and autorefresh logs `Held item not in listing`. Its library then gets a full read on every run.
-- After a match, the checks wait until Plex shows the GUID of the chosen candidate. If Plex does not show it before the checks end, the row stays as it was and the item gets a hold.
-- Plex merges two items of one library that get the same match. It keeps the item that already had the match, with the files of both, and deletes the other item. When the refresh or a check after a match gets a 404 for a cached item, autorefresh asks Plex once for at most 50 items of that library with the chosen GUID. If another item has that GUID, the item moves to Fixed as fixed by the match, and autorefresh logs `Plex merged the item`. Its history says "Fixed: Plex merged it into another item", and its detail links to the kept item. Otherwise, also when that request fails (`Merge lookup failed`), the item is recorded as removed.
-- A check after a request saves nothing, and the item gets a hold, when another request can still change the item. For example, Refresh now within `timeout` plus 10 minutes after an accepted match reports the reasons as not current, and the item stays `waiting` until the next run. Refresh now and then Fix match still moves a fixed item to Fixed at once.
-- A refresh or match request does not follow a redirect. If a proxy in front of Plex redirects these requests, they fail.
-- An item action whose save or request runs past the server `timeout` answers 504 `timed out` instead of 502.
-- A run sends no request to the items of a library whose read failed in that run. Before, it still refreshed the cached items of that library.
-- When another autorefresh process prunes the history, the attempts, or the cache of a library during a read, autorefresh does not apply the read. A full scan then fails. Another run logs `Read is older than pruning` and reads the library again in the next run.
-- A dry run saves and deletes holds, because they are cache state.
-- Two processes that read the same library at the same time, such as a `--once` run beside the service, are not protected against each other.
+## Upgrade
 
-Other new log lines: `Skipped follow-up refresh` means that a run did not send the refresh after its match because another request or a hold holds the item. `Dropping write attempt failed` means that the attempt of a request that was not sent stays until its end.
-
-### Upgrade and rollback
-
-Schema 18 adds database tables for the write attempts and the holds. Schema 19 adds the `merged_key` column, which marks a fix where Plex merged the matched item into another item. Before you upgrade, stop every autorefresh process that uses the database, also a `--once` run from cron. An older version refuses to open a database with a newer schema.
-
-To go back to an older version, stop every autorefresh process. Then run the SQL of each schema that the older version does not know, newest first, on the database, for example with `sqlite3 autorefresh.db`. Check the schema of the database with `SELECT MAX(version) FROM schema_migration;`.
-
-Schema 19 (merged fixes). `DROP COLUMN` needs sqlite3 3.35 or later. The merged fixes then show as plain fixes.
-
-```sql
-BEGIN IMMEDIATE;
-ALTER TABLE event DROP COLUMN merged_key;
-DELETE FROM schema_migration WHERE version = 19;
-COMMIT;
-```
-
-Schema 18 (write attempts and holds):
-
-```sql
-BEGIN IMMEDIATE;
-DROP TABLE read_hold;
-DROP TABLE write_attempt;
-DROP TABLE prune_fence;
-DELETE FROM schema_migration WHERE version = 18;
-COMMIT;
-```
+Stop every autorefresh process that uses the database before you upgrade. A new version updates the database when it starts. An older version cannot open a database that a newer version updated.
 
 ## Build from source
 

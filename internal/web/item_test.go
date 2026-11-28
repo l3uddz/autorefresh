@@ -726,3 +726,30 @@ func TestItemCandidateErrors(t *testing.T) {
 		t.Errorf("provider requests = %d, want none", calls)
 	}
 }
+
+// A mismatched movie whose GUID and path IDs equal its confirmation gets the
+// result confirmed. A confirmation of another match keeps mismatched.
+func TestItemLiveConfirmedMatch(t *testing.T) {
+	st := openStore(t)
+	readLibrary(t, st, "Home", "1", testNow,
+		movie("105", "Alias", store.Mismatched, time.Time{}), movie("106", "Other", store.Mismatched, time.Time{}))
+	files := []string{"/m/Alias {imdb-tt13444014}/a.mkv"}
+	for key, guid := range map[string]string{"105": "plex://movie/50f4", "106": "plex://movie/9a1c"} {
+		c := store.Confirmation{GUID: guid, IDs: []string{"imdb-tt13444014"}}
+		if err := st.SaveConfirmation(t.Context(), "Home", "1", key, c, testNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := liveServer(st, func(_ context.Context, key string) (plex.Details, error) {
+		return plex.Details{GUID: "plex://movie/50f4", Paths: plex.Paths{Files: files}, ExternalIDs: []string{"imdb://tt2183014"}}, nil
+	})
+
+	body := getJSON(t, s, "/api/item/live?srv=0&key=105", &liveAnswer{})
+	if want := `"mismatch":{"result":"confirmed","sources":[{"source":"imdb","path":"tt13444014","plex":["tt2183014"]}]}`; !strings.Contains(body, want) {
+		t.Errorf("confirmed body = %s, want %s", body, want)
+	}
+	body = getJSON(t, s, "/api/item/live?srv=0&key=106", &liveAnswer{})
+	if !strings.Contains(body, `"result":"mismatched"`) {
+		t.Errorf("body with a confirmation of another match = %s, want mismatched", body)
+	}
+}

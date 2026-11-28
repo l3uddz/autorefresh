@@ -205,7 +205,7 @@ export interface LiveItem {
   mismatch?: WrongMatch;
 }
 
-export type WrongMatchResult = 'mismatched' | 'agrees' | 'undecided' | 'no-path-ids';
+export type WrongMatchResult = 'mismatched' | 'confirmed' | 'agrees' | 'undecided' | 'no-path-ids';
 
 export interface WrongMatch {
   result: WrongMatchResult;

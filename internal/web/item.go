@@ -125,21 +125,30 @@ type comparedSourceJSON struct {
 	Plex   []string `json:"plex"`
 }
 
-// liveMismatch returns the wrong match check of a matched movie with its
-// live file paths and external IDs, or nil for a show or an unmatched movie.
-func liveMismatch(itemType string, d plex.Details) *mismatchJSON {
-	if itemType != plex.MovieLibrary {
-		return nil
+// liveMismatch returns the wrong match check of the matched movie it of
+// server with its live file paths and external IDs, or nil for a show or an
+// unmatched movie. A mismatched movie whose confirmation confirms its match
+// gets the result confirmed.
+func (s *Server) liveMismatch(ctx context.Context, server string, it store.ListItem, d plex.Details) (*mismatchJSON, error) {
+	if it.Type != plex.MovieLibrary {
+		return nil, nil
 	}
 	wm := refresher.CompareMovieIDs(d.GUID, d.Paths.Files, d.ExternalIDs)
 	if wm.Result == refresher.WrongMatchUnmatched {
-		return nil
+		return nil, nil
+	}
+	if wm.Result == refresher.WrongMatchMismatched {
+		c, err := s.store.Confirmation(ctx, server, it.RatingKey)
+		if err != nil {
+			return nil, err
+		}
+		wm = refresher.ConfirmedMatch(wm, d.GUID, d.Paths.Files, c)
 	}
 	out := &mismatchJSON{Result: wm.Result, Sources: []comparedSourceJSON{}}
-	for _, s := range wm.Sources {
-		out.Sources = append(out.Sources, comparedSourceJSON{Source: s.Source, Path: s.Path, Plex: s.Plex})
+	for _, src := range wm.Sources {
+		out.Sources = append(out.Sources, comparedSourceJSON{Source: src.Source, Path: src.Path, Plex: src.Plex})
 	}
-	return out
+	return out, nil
 }
 
 // itemParams returns the srv and key parameters of the query v. Both are
@@ -294,10 +303,15 @@ func (s *Server) serveItemLive(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, r, err)
 		return
 	}
+	mismatch, err := s.liveMismatch(r.Context(), s.servers[srv].Name, it, d)
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
 	out := liveJSON{
 		Summary: d.Summary, GUID: d.GUID,
 		Locations: nonNil(d.Paths.Locations), Files: nonNil(d.Paths.Files), Path: path,
-		ExternalIDs: nonNil(d.ExternalIDs), Mismatch: liveMismatch(it.Type, d),
+		ExternalIDs: nonNil(d.ExternalIDs), Mismatch: mismatch,
 	}
 	if it.Type == plex.ShowLibrary {
 		out.Seasons, out.Episodes = &d.ChildCount, &d.LeafCount
