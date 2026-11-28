@@ -587,10 +587,9 @@ func (r *Refresher) sendManual(ctx context.Context, item manualItem, fm *fixMatc
 	if m.Gone && cached && guid != "" {
 		ans.merged, err = r.recordFollowUpGone(ctx, srv, item.completed, it, guid, err, func(key string) (store.Item, bool, error) {
 			m.Merged = key
-			wroteMerge, err := r.store.RecordManual(m)
-			return it, wroteMerge, err
+			return r.store.RecordManual(m)
 		})
-	} else if _, recordErr := r.store.RecordManual(m); recordErr != nil {
+	} else if _, _, recordErr := r.store.RecordManual(m); recordErr != nil {
 		err = fmt.Errorf("%w: %w", ErrStore, recordErr)
 	}
 	if errors.Is(err, ErrStore) {

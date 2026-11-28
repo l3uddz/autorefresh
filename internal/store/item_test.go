@@ -147,7 +147,7 @@ func TestApplyReadKeepsNewerSettlement(t *testing.T) {
 	}
 	gone := func(t *testing.T, s *Store, at time.Time) {
 		req := Request{Server: srv, RatingKey: "a", At: at, Source: SourceManual, Action: ActionRefresh}
-		if _, err := s.RecordManual(ManualRecord{Request: req, Snapshot: item("a", NoSummary), Cached: true, Gone: true}); err != nil {
+		if _, _, err := s.RecordManual(ManualRecord{Request: req, Snapshot: item("a", NoSummary), Cached: true, Gone: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1025,7 +1025,7 @@ func TestApplyReadKeepsRowsOfNewerRequests(t *testing.T) {
 			}
 			for _, key := range []string{"a", "n"} {
 				req := Request{Server: srv, RatingKey: key, At: base, Source: SourceManual, Action: ActionMatch, Accepted: tc.accepted}
-				_, err := s.RecordManual(ManualRecord{Request: req, Snapshot: item(key, NoArt), Cached: key == "a"})
+				_, _, err := s.RecordManual(ManualRecord{Request: req, Snapshot: item(key, NoArt), Cached: key == "a"})
 				if err != nil {
 					t.Fatal(err)
 				}

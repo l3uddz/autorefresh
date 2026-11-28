@@ -162,56 +162,58 @@ type ManualRecord struct {
 	Merged string
 }
 
-// RecordManual records a manual Plex outcome atomically. It reports whether
-// it wrote the merged completion of m.Merged.
-func (s *Store) RecordManual(m ManualRecord) (bool, error) {
+// RecordManual records a manual Plex outcome atomically. For a gone cached
+// item, it returns the row that it removed. It reports whether it wrote the
+// merged completion of m.Merged.
+func (s *Store) RecordManual(m ManualRecord) (removed Item, wroteMerge bool, err error) {
 	if m.Source != SourceManual {
-		return false, fmt.Errorf("record manual request: invalid source")
+		return Item{}, false, fmt.Errorf("record manual request: invalid source")
 	}
 	if m.Merged != "" && (!m.Gone || !m.Cached) {
-		return false, fmt.Errorf("record manual request: a merge needs a gone cached item")
+		return Item{}, false, fmt.Errorf("record manual request: a merge needs a gone cached item")
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
-		return false, fmt.Errorf("begin manual request: %w", err)
+		return Item{}, false, fmt.Errorf("begin manual request: %w", err)
 	}
 	defer tx.Rollback()
 	if err := finishAttempt(tx, m.Attempt); err != nil {
-		return false, err
+		return Item{}, false, err
 	}
-	wroteMerge, err := writeManual(tx, m)
+	removed, wroteMerge, err = writeManual(tx, m)
 	if err != nil {
-		return false, err
+		return Item{}, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("commit manual request: %w", err)
+		return Item{}, false, fmt.Errorf("commit manual request: %w", err)
 	}
-	return wroteMerge, nil
+	return removed, wroteMerge, nil
 }
 
 // writeManual writes the event and the row changes of m, and reports
 // whether it wrote the merged completion. Without a cached row, it writes
 // the event from the snapshot of the admission, except for a merge: the row
 // left the cache during the action, so it writes nothing.
-func writeManual(tx *sql.Tx, m ManualRecord) (bool, error) {
+func writeManual(tx *sql.Tx, m ManualRecord) (Item, bool, error) {
 	if !m.Cached {
-		return false, writeManualSnapshot(tx, m, false)
+		return Item{}, false, writeManualSnapshot(tx, m, false)
 	}
 	row, found, err := readItem(tx, m.Server, m.RatingKey)
 	if err != nil {
-		return false, err
+		return Item{}, false, err
 	}
 	switch {
 	case !found && m.Merged != "":
-		return false, nil
+		return Item{}, false, nil
 	case !found:
-		return false, writeManualSnapshot(tx, m, m.Gone)
+		return Item{}, false, writeManualSnapshot(tx, m, m.Gone)
 	case m.Gone:
 		e := snapshotEvent(row, m.At, EventGone, SourceManual)
 		e.Action = m.Action
-		return removeRow(tx, row, e, m.Merged)
+		wroteMerge, err := removeRow(tx, row, e, m.Merged)
+		return row, wroteMerge, err
 	}
-	return false, recordRequest(tx, m.Request, row)
+	return Item{}, false, recordRequest(tx, m.Request, row)
 }
 
 // writeManualSnapshot writes the gone or request event of m from its

@@ -90,9 +90,9 @@ func TestJobsBulkUnavailableFollowUpEndsTheJob(t *testing.T) {
 // failRefreshRecord fails the record of each manual refresh.
 type failRefreshRecord struct{ Store }
 
-func (s failRefreshRecord) RecordManual(m store.ManualRecord) (bool, error) {
+func (s failRefreshRecord) RecordManual(m store.ManualRecord) (store.Item, bool, error) {
 	if m.Action == store.ActionRefresh {
-		return false, errRun
+		return store.Item{}, false, errRun
 	}
 	return s.Store.RecordManual(m)
 }

@@ -52,7 +52,7 @@ func (s *attemptLog) RecordRequest(r store.Request) error {
 	return s.Store.RecordRequest(r)
 }
 
-func (s *attemptLog) RecordManual(m store.ManualRecord) (bool, error) {
+func (s *attemptLog) RecordManual(m store.ManualRecord) (store.Item, bool, error) {
 	s.step("record %d %s", m.Attempt.ID, m.Attempt.Outcome)
 	return s.Store.RecordManual(m)
 }

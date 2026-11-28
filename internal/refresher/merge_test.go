@@ -85,10 +85,9 @@ func TestRefreshItemRecordsAMerge(t *testing.T) {
 }
 
 // A bulk refresh counts a merge after its match as a completion of the
-// bulk run, and as fixed, because the item had an accepted refresh.
+// bulk run, and as fixed by the accepted match.
 func TestBulkCountsAMerge(t *testing.T) {
 	f, fp := refreshNowFixture(t)
-	f.seed(testServer, moviesLib, unmatchedItem("101"), store.Unmatched, 1)
 	fp.refreshErrs["101"] = plex.ErrNotFound
 	fp.lists[guidKey(moviesLib, "plex://movie/m")] = keptItem("plex://movie/m")
 	jobs := NewJobs(f.r)
