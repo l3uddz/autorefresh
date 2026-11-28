@@ -11,7 +11,7 @@ Autorefresh monitors Plex movie libraries (`tv.plex.agents.movie`) and show libr
 - Detects movies and shows that are unmatched or missing a summary, poster, or background art. For matched shows, it also detects unmatched regular episodes and regular episodes without a summary. Specials in season 0 do not count.
 - Refreshes one item at a time. It never triggers a library-wide "Refresh All Metadata".
 - Waits `minimum-age` before touching new items, paces requests with `refresh-delay`, and backs off retries on items that stay incomplete.
-- Flags a matched movie whose folder or file names IDs, such as `{tmdb-747059}`, that disagree with Plex (reason `mismatched`). At least one source (TMDB, IMDb, or TVDB) must be named by the paths and listed by Plex, and no such source may agree, so a shared IMDb ID outweighs a differing TMDB ID. The reason alone never makes a movie due, so a run never refreshes or re-matches a movie because of it. Another missing reason, such as a missing summary, is still refreshed as usual. A movie whose only reason is `mismatched` waits in Attention as "Needs a manual fix" until you fix the match. Refresh now in the dashboard runs the automatic fix match of a mismatched movie and applies its pick when the pick differs from the current match. The next full read finds the movies of an older cache.
+- Flags a matched movie whose folder or file names IDs, such as `{tmdb-747059}`, that disagree with Plex (reason `mismatched`). At least one source (TMDB, IMDb, or TVDB) must be named by the paths and listed by Plex, and no such source may agree, so a shared IMDb ID outweighs a differing TMDB ID. The reason alone never makes a movie due, so a run never refreshes or re-matches a movie because of it. Another missing reason, such as a missing summary, is still refreshed as usual. A movie whose only reason is `mismatched` waits in Attention as "Needs a manual fix" until you fix the match. Refresh now in the dashboard runs the automatic fix match of a mismatched movie and applies its pick when the pick differs from the current match. When the pick is the current match, or a check after a match shows the match, autorefresh keeps a confirmation of that match for the IDs in the paths, and no longer flags the movie while the match and the path IDs stay the same. The next full read finds the movies of an older cache.
 - Fixes unmatched items automatically when folder or file names include a matching ID, such as `{tmdb-747059}`, `[imdb-tt19120100]`, or `(tvdb-463649)`. Setting `tmdb-token` adds TMDB lookups for IMDb and TVDB IDs, release year and episode confirmation, and title fallback for shows.
 - Serves an optional web dashboard to watch runs live, browse incomplete and fixed items, run bulk actions, and fix matches by hand.
 
@@ -48,7 +48,7 @@ The dashboard has three pages:
 - Items: Attention, Fixed, and Stopped queues with search, filters, bulk actions, and manual Fix Match.
 - Runs: run history and per-item outcomes.
 
-A wrong movie match has a pink `mismatched` reason badge, and the reason filter of Items can show only these movies. A movie whose only counted reason is `mismatched` has the queue state "Needs a manual fix"; with another reason, such as `no-art`, it keeps the usual state, such as "Due". Its item detail shows a warning with the path ID and the Plex IDs of each source that disagrees. Use Fix match there to choose the right match, or Refresh now to try the automatic fix match. Refresh now matches the movie only when the folder ID searches pick a candidate that is not the current match, and only while Plex still shows the same wrong match and the same file IDs just before the match. When the pick is the current match, for example because a file name holds an outdated ID, Refresh now sends only a refresh, and you fix the ID in the path.
+A wrong movie match has a pink `mismatched` reason badge, and the reason filter of Items can show only these movies. A movie whose only counted reason is `mismatched` has the queue state "Needs a manual fix"; with another reason, such as `no-art`, it keeps the usual state, such as "Due". Its item detail shows a warning with the path ID and the Plex IDs of each source that disagrees. Use Fix match there to choose the right match, or Refresh now to try the automatic fix match. Refresh now matches the movie only when the folder ID searches pick a candidate that is not the current match, and only while Plex still shows the same wrong match and the same file IDs just before the match. When the pick is the current match, for example because the path names another IMDb ID of the same film than Plex lists, Plex's own search of the path ID confirms the match. Refresh now then saves a confirmation, sends only a refresh, and a movie whose only reason was `mismatched` moves to Fixed. A Fix match that you apply confirms its match too, also one to the current match, so you can clear a flag that the automatic fix match cannot, for example when neither Plex nor TMDB knows the path ID. The item detail of a confirmed movie shows the note "Plex confirmed this match for the IDs in its paths" in place of the warning. A new match or other path IDs end the confirmation, and the movie is compared again.
 
 In the Items and Runs tables, a hand cursor shows where you can click to open details.
 Clicking anywhere on the non-interactive surface of a linked list row opens its item or run details.
@@ -209,9 +209,18 @@ Other new log lines: `Skipped follow-up refresh` means that a run did not send t
 
 ### Upgrade and rollback
 
-Schema 18 adds database tables for the write attempts and the holds. Schema 19 adds the `merged_key` column, which marks a fix where Plex merged the matched item into another item. Before you upgrade, stop every autorefresh process that uses the database, also a `--once` run from cron. An older version refuses to open a database with a newer schema.
+Schema 18 adds database tables for the write attempts and the holds. Schema 19 adds the `merged_key` column, which marks a fix where Plex merged the matched item into another item. Schema 20 adds the table of the confirmed movie matches. Before you upgrade, stop every autorefresh process that uses the database, also a `--once` run from cron. An older version refuses to open a database with a newer schema.
 
 To go back to an older version, stop every autorefresh process. Then run the SQL of each schema that the older version does not know, newest first, on the database, for example with `sqlite3 autorefresh.db`. Check the schema of the database with `SELECT MAX(version) FROM schema_migration;`.
+
+Schema 20 (confirmed movie matches). The confirmed movies are then compared again and can show `mismatched`.
+
+```sql
+BEGIN IMMEDIATE;
+DROP TABLE match_confirmation;
+DELETE FROM schema_migration WHERE version = 20;
+COMMIT;
+```
 
 Schema 19 (merged fixes). `DROP COLUMN` needs sqlite3 3.35 or later. The merged fixes then show as plain fixes.
 

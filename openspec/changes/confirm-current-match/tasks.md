@@ -41,8 +41,8 @@ Commit: `feat(web): show a match that Plex confirmed`
 
 Commit: `docs(readme): describe confirmed movie matches`
 
-- [ ] 5.1 In `README.md`, replace "When the pick is the current match … you fix the ID in the path" with the confirmation, say that a hand Fix match to the current match confirms it, and add migration 20 to the upgrade and rollback section (`DROP TABLE match_confirmation;` and the version 20 record, newest first). Update the `internal/store`, `internal/refresher`, `internal/web`, and `web/` rows of `AGENTS.md`.
+- [x] 5.1 In `README.md`, replace "When the pick is the current match … you fix the ID in the path" with the confirmation, say that a hand Fix match to the current match confirms it, and add migration 20 to the upgrade and rollback section (`DROP TABLE match_confirmation;` and the version 20 record, newest first). Update the `internal/store`, `internal/refresher`, `internal/web`, and `web/` rows of `AGENTS.md`.
 
 ## 6. Checks
 
-- [ ] 6.1 Run the CI sequence of AGENTS.md: `mise run vendor`, `mise run test`, `mise run lint`, `mise run web-install`, `mise run web-lint`, `mise run web-test`, and `mise run test-webui`. Then run `pnpm exec astryx doctor --built .` in `web/` and `openspec validate --all --strict`.
+- [x] 6.1 Run the CI sequence of AGENTS.md: `mise run vendor`, `mise run test`, `mise run lint`, `mise run web-install`, `mise run web-lint`, `mise run web-test`, and `mise run test-webui`. Then run `pnpm exec astryx doctor --built .` in `web/` and `openspec validate --all --strict`.
