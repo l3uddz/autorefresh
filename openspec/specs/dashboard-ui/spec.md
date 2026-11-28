@@ -872,7 +872,7 @@ The run details SHALL open in a drawer on a wide screen and replace the list on 
 
 ### Requirement: Run count filters
 
-A click on a run count that lists items, such as Refreshes sent, Matches sent, Failed, Fixed, or Skipped, SHALL show only the listed items that it counts. A second click on the same count SHALL show every item again. A count that lists no item SHALL not be clickable.
+A click on a run count that lists items, such as Refreshes sent, Matches sent, Failed, Fixed, or Skipped, SHALL show only the listed items that it counts. A second click on the same count SHALL show every item again. A count that lists no item SHALL not be clickable. The result of a bulk item has no request kind, so for a bulk refresh that sent a match, Refreshes sent, Matches sent, and Failed SHALL list no item.
 
 #### Scenario: Filter by failed
 
