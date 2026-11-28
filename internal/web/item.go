@@ -299,9 +299,9 @@ func (s *Server) serveItemLive(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if d := s.servers[srv].Timeout + liveWriteMargin; d > responseWriteTimeout {
-		extendWriteDeadline(w, d)
-	}
+	// The deadline starts again here, so a wait for the store before it
+	// does not shorten the time of the Plex request.
+	extendWriteDeadline(w, max(s.servers[srv].Timeout+liveWriteMargin, responseWriteTimeout))
 	d, err := s.servers[srv].Plex.ItemDetails(r.Context(), it.RatingKey)
 	if err != nil {
 		s.writePlexError(w, r, err)
