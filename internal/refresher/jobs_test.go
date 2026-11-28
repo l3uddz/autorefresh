@@ -57,8 +57,8 @@ func TestJobsBulkAppliesTheAutomaticMatch(t *testing.T) {
 	if _, found := f.row(testServer, "1", "101"); found {
 		t.Error("complete item still in the cache")
 	}
-	if run := f.onlyRun(); run.Matched != 1 || run.Refreshed != 1 {
-		t.Errorf("run counts matched %d, refreshed %d, want 1 and 1", run.Matched, run.Refreshed)
+	if run := f.onlyRun(); run.Matched != 1 || run.Refreshed != 1 || run.Completed != 1 || run.Fixed != 1 {
+		t.Errorf("run = %+v, want 1 match, 1 refresh, 1 completed, and 1 fixed", run)
 	}
 }
 

@@ -300,7 +300,7 @@ func (r *Refresher) bulkBatch(ctx context.Context, run *serverRun, admitted []bu
 		}
 		item := &items[i]
 		r.progress().ItemStarted(run.server.Name, a.shown)
-		res, err := r.bulkItem(ctx, run.server, a, item)
+		res, err := r.bulkItem(ctx, run, a, item)
 		needPace = run.countSent(res) || needPace
 		switch item.Outcome {
 		case store.ItemNotReached:
@@ -338,7 +338,8 @@ func (run *serverRun) countSent(res RefreshResult) bool {
 // item changed since the job started. It returns what refreshNow sent, and
 // the error that ends the job: also the error that ended the follow-up of
 // an accepted request, whose item stays accepted.
-func (r *Refresher) bulkItem(ctx context.Context, srv Server, a bulkAdmission, item *store.RunItem) (RefreshResult, error) {
+func (r *Refresher) bulkItem(ctx context.Context, run *serverRun, a bulkAdmission, item *store.RunItem) (RefreshResult, error) {
+	srv := run.server
 	if !a.cached {
 		item.Outcome = store.ItemNotCached
 		return RefreshResult{}, nil
@@ -359,7 +360,9 @@ func (r *Refresher) bulkItem(ctx context.Context, srv Server, a bulkAdmission, i
 	case row.Attempts != a.attempts:
 		item.Outcome = store.ItemChanged
 	default:
-		res, err := r.refreshNow(ctx, manualItem{server: srv, row: row, cached: true})
+		// The checks and merges of the item count its completion for the
+		// bulk run, which records none of its events.
+		res, err := r.refreshNow(ctx, manualItem{server: srv, row: row, cached: true, completed: run.complete})
 		if err := bulkPlexOutcome(ctx, item, !errors.Is(err, ErrNotSent), err); err != nil {
 			return res, err
 		}

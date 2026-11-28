@@ -54,6 +54,20 @@ type manualItem struct {
 	server Server
 	row    store.Item
 	cached bool
+	// completed counts a completion that a check or a merge of the item
+	// finds outside a run: the bulk refresh of the item. nil counts none.
+	completed completer
+}
+
+// completer counts the row it of library as completed.
+type completer func(library string, it store.Item)
+
+// completer returns the completer of run, or else that of the item.
+func (item manualItem) completer(run *serverRun) completer {
+	if run != nil {
+		return run.complete
+	}
+	return item.completed
 }
 
 func (r *Refresher) admitItem(server, key string, needsCache bool) (manualItem, func(), error) {
@@ -142,7 +156,7 @@ func (r *Refresher) refreshNow(ctx context.Context, item manualItem) (RefreshRes
 	if fm != nil {
 		return r.applyMatch(ctx, item, fm)
 	}
-	refresh, _, err := r.sendManual(ctx, item.server, item.row, item.cached, nil, "")
+	refresh, _, err := r.sendManual(ctx, item, nil, "")
 	res := RefreshResult{Refreshed: !errors.Is(err, ErrNotSent)}
 	if err != nil || !item.cached {
 		return res, err
@@ -362,7 +376,7 @@ func (r *Refresher) ApplyMatch(ctx context.Context, server, ratingKey string, ca
 // the error of the request, and a failed follow-up as
 // RefreshResult.FollowUp.
 func (r *Refresher) applyMatch(ctx context.Context, item manualItem, fm *fixMatch) (RefreshResult, error) {
-	match, _, err := r.sendManual(ctx, item.server, item.row, item.cached, fm, "")
+	match, _, err := r.sendManual(ctx, item, fm, "")
 	if err != nil {
 		return RefreshResult{Match: target(fm), Matched: !errors.Is(err, ErrNotSent)}, err
 	}
@@ -533,7 +547,7 @@ func (r *Refresher) settleFailed(ctx context.Context, item manualItem, step stri
 // (recordFollowUpGone).
 func (r *Refresher) followUpRefresh(ctx context.Context, item manualItem, run *serverRun, match int64, guid string) (store.AttemptResult, answer, error) {
 	if run == nil {
-		return r.sendManual(ctx, item.server, item.row, item.cached, nil, guid)
+		return r.sendManual(ctx, item, nil, guid)
 	}
 	res, merged, err := r.runRefresh(ctx, run, item.row, match, guid)
 	return res, answer{merged: merged}, err
@@ -551,7 +565,8 @@ func (r *Refresher) logSettleFailure(item manualItem, step string, err error) {
 // request, what Plex answered, and the error of the request, a store error
 // (ErrStore) when the record failed, or an error that wraps ErrNotSent when
 // it sent nothing.
-func (r *Refresher) sendManual(ctx context.Context, srv Server, it store.Item, cached bool, fm *fixMatch, guid string) (store.AttemptResult, answer, error) {
+func (r *Refresher) sendManual(ctx context.Context, item manualItem, fm *fixMatch, guid string) (store.AttemptResult, answer, error) {
+	srv, it, cached := item.server, item.row, item.cached
 	action, send := store.ActionRefresh, refreshSend(srv, it.RatingKey)
 	if fm != nil {
 		action, send = fm.action, matchSend(srv, it.RatingKey, fm)
@@ -570,7 +585,7 @@ func (r *Refresher) sendManual(ctx context.Context, srv Server, it store.Item, c
 	}
 	m := store.ManualRecord{Request: req, Snapshot: it, Cached: cached, Gone: errors.Is(err, plex.ErrNotFound)}
 	if m.Gone && cached && guid != "" {
-		ans.merged, err = r.recordFollowUpGone(ctx, srv, nil, it, guid, err, func(key string) (store.Item, bool, error) {
+		ans.merged, err = r.recordFollowUpGone(ctx, srv, item.completed, it, guid, err, func(key string) (store.Item, bool, error) {
 			m.Merged = key
 			wroteMerge, err := r.store.RecordManual(m)
 			return it, wroteMerge, err
@@ -645,8 +660,8 @@ func (r *Refresher) checkHeld(ctx context.Context, item manualItem, run *serverR
 		return step, err
 	}
 	lib := r.logLibrary(row)
-	if fixed && run != nil {
-		run.complete(lib.Title, prev)
+	if complete := item.completer(run); fixed && complete != nil {
+		complete(lib.Title, prev)
 	}
 	// The saved reasons include a mismatched value that the check kept.
 	saved := row
@@ -719,7 +734,7 @@ func (r *Refresher) checkGone(ctx context.Context, item manualItem, run *serverR
 		return step, err
 	}
 	if wroteMerge {
-		r.logMerge(run, item.server, removed, fu.guid, merged)
+		r.logMerge(item.completer(run), item.server, removed, fu.guid, merged)
 	}
 	if lookupErr != nil {
 		return step, stopError(ctx, lookupErr)

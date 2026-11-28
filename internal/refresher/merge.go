@@ -45,11 +45,11 @@ func itemType(libType string) int {
 // of the match of the cached row to guid, through record: with the rating
 // key of the item that Plex merged the row into, or "" for a plain removal.
 // With guid "", it looks up nothing. A failed lookup records the item as
-// gone. It reports whether record wrote the merged completion, logs it and,
-// for a run, counts it as a completion. It returns sendErr, joined with the
+// gone. It reports whether record wrote the merged completion, logs it,
+// and counts it with complete, if set. It returns sendErr, joined with the
 // error of a failed lookup that stops the server (stopError), or a store
 // error (ErrStore).
-func (r *Refresher) recordFollowUpGone(ctx context.Context, srv Server, run *serverRun, row store.Item, guid string,
+func (r *Refresher) recordFollowUpGone(ctx context.Context, srv Server, complete completer, row store.Item, guid string,
 	sendErr error, record func(merged string) (store.Item, bool, error)) (bool, error) {
 	merged, lookupErr := r.lookupMerge(ctx, srv, row, guid)
 	removed, wroteMerge, err := record(merged)
@@ -57,7 +57,7 @@ func (r *Refresher) recordFollowUpGone(ctx context.Context, srv Server, run *ser
 		return false, fmt.Errorf("%w: %w", ErrStore, err)
 	}
 	if wroteMerge {
-		r.logMerge(run, srv, removed, guid, merged)
+		r.logMerge(complete, srv, removed, guid, merged)
 	}
 	if stop := stopError(ctx, lookupErr); lookupErr != nil && stop != nil {
 		return wroteMerge, errors.Join(sendErr, stop)
@@ -79,11 +79,11 @@ func (r *Refresher) lookupMerge(ctx context.Context, srv Server, row store.Item,
 }
 
 // logMerge logs that Plex merged the removed row into the item merged after
-// its match to guid, and counts it as a completion of run, if any.
-func (r *Refresher) logMerge(run *serverRun, srv Server, removed store.Item, guid, merged string) {
+// its match to guid, and counts it with complete, if set.
+func (r *Refresher) logMerge(complete completer, srv Server, removed store.Item, guid, merged string) {
 	lib := r.logLibrary(removed)
-	if run != nil {
-		run.complete(lib.Title, removed)
+	if complete != nil {
+		complete(lib.Title, removed)
 	}
 	itemEvent(log.Info(), srv.Name, lib, removed).Str("guid", guid).Str("merged_key", merged).Msg("Plex merged the item")
 }

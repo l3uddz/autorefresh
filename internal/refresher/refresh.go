@@ -232,7 +232,7 @@ func (r *Refresher) runRefresh(ctx context.Context, run *serverRun, it store.Ite
 	}
 	run.refreshes++
 	if errors.Is(err, plex.ErrNotFound) {
-		merged, err := r.recordFollowUpGone(ctx, run.server, run, it, guid, err, func(key string) (store.Item, bool, error) {
+		merged, err := r.recordFollowUpGone(ctx, run.server, run.complete, it, guid, err, func(key string) (store.Item, bool, error) {
 			return r.store.RecordGone(run.server.Name, it.RatingKey, r.now(), store.SourceAuto, store.ActionRefresh, run.id, res, key)
 		})
 		return res, merged, err
