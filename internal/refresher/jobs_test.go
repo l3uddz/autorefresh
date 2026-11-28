@@ -87,6 +87,29 @@ func TestJobsBulkUnavailableFollowUpEndsTheJob(t *testing.T) {
 	}
 }
 
+// An item that Plex no longer has when the fix match search reads it gets
+// the plain refresh, which records it gone, and the job goes on with the
+// next item.
+func TestJobsBulkGoneDuringSearchContinues(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	fp.pathErrs["101"] = plex.ErrNotFound
+	fp.refreshErrs["101"] = plex.ErrNotFound
+	f.seed(testServer, moviesLib, incompleteItem("102"), store.NoSummary, 0)
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+
+	id, err := jobs.BulkRefresh(testServer, []string{"101", "102"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs.wg.Wait()
+	items, err := f.store.RunItems(t.Context(), id)
+	if err != nil || len(items) != 2 || items[0].Outcome != store.ItemGone || items[1].Outcome != store.ItemAccepted {
+		t.Fatalf("results = %+v, %v", items, err)
+	}
+	wantCalls(t, sends(fp.calls), "Refresh 101", "Refresh 102")
+}
+
 // The end of the job during the fix match search of an item sends nothing,
 // and the item keeps not-reached.
 func TestJobsBulkCanceledDuringSearch(t *testing.T) {
