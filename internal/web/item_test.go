@@ -658,6 +658,27 @@ func candidateServer(t *testing.T, series func(context.Context, string) (plex.Se
 	return newServerWith(openStore(t), 0, []PlexServer{{Name: "Home", Plex: &fakePlex{series: series}}})
 }
 
+// The request to the metadata provider ends at candidateTimeout.
+func TestItemCandidateTimesOut(t *testing.T) {
+	s := candidateServer(t, func(ctx context.Context, _ string) (plex.Series, error) {
+		select {
+		case <-ctx.Done():
+			return plex.Series{}, ctx.Err()
+		case <-time.After(2 * time.Second):
+			return plex.Series{}, errors.New("the context did not end")
+		}
+	})
+	s.candidateTimeout = 50 * time.Millisecond
+
+	query := url.Values{"srv": {"0"}, "guid": {"plex://show/000000000000000000000001"}}
+	start := time.Now()
+	rec := serve(s, httptest.NewRequest(http.MethodGet, "/api/candidate?"+query.Encode(), nil))
+	assertJSONError(t, rec, http.StatusBadGateway, "Plex metadata provider unavailable")
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("answer took %v, want about 50ms", elapsed)
+	}
+}
+
 func TestItemCandidate(t *testing.T) {
 	const guid = "plex://show/000000000000000000000001"
 	var asked []string
