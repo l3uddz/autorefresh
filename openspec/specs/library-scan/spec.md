@@ -444,7 +444,7 @@ Every listing of a movie library SHALL add the query parameter `includeGuids=1`,
 
 ### Requirement: Wrong movie match
 
-A matched movie SHALL be `mismatched` when at least one source can be compared and no compared source agrees. Path IDs SHALL come from the file paths of the movie by the rules of fix match path IDs. Plex IDs SHALL be the `imdb://`, `tmdb://`, and `tvdb://` external IDs of the listing. A source SHALL be compared when the paths name one ID of it and Plex lists at least one ID of it. A compared source SHALL agree when Plex lists the path ID.
+A matched movie SHALL be `mismatched` when a source can be compared, no compared source agrees, and its match is not confirmed. Path IDs SHALL come from the file paths of the movie by the rules of fix match path IDs. Plex IDs SHALL be the `imdb://`, `tmdb://`, and `tvdb://` external IDs of the listing. A source SHALL be compared when the paths name one ID of it and Plex lists at least one ID of it. A compared source SHALL agree when Plex lists the path ID.
 
 #### Scenario: TMDB ID differs
 
@@ -604,3 +604,25 @@ A read SHALL take the generations of the fence with its mark and its read times,
 
 - **WHEN** a pruning during the read deletes no row
 - **THEN** the generation stays, and the read is applied as usual
+
+### Requirement: A confirmed match is not mismatched
+
+A matched movie whose GUID and path IDs equal its confirmation (see `manual-actions`) SHALL not be `mismatched`, also when no compared source agrees. A read SHALL then add no `mismatched` reason, and SHALL clear it on a cached row.
+
+#### Scenario: Confirmed match
+
+- **GIVEN** a confirmation of `plex://movie/50f4` with the path IDs `imdb-tt13444014`
+- **WHEN** a read lists the movie matched to `plex://movie/50f4`, with a file that names `{imdb-tt13444014}` and with `imdb://tt2183014`
+- **THEN** the movie is not `mismatched`
+
+#### Scenario: Match changed after the confirmation
+
+- **GIVEN** a confirmation of `plex://movie/50f4` with the path IDs `imdb-tt13444014`
+- **WHEN** a read lists the movie matched to `plex://movie/9a1c` with the same file and `imdb://tt5`
+- **THEN** the movie is `mismatched`
+
+#### Scenario: Path IDs changed after the confirmation
+
+- **GIVEN** a confirmation of `plex://movie/50f4` with the path IDs `imdb-tt13444014`
+- **WHEN** a read lists the movie matched to `plex://movie/50f4` with a file that names `{imdb-tt7}` and with `imdb://tt2183014`
+- **THEN** the movie is `mismatched`
