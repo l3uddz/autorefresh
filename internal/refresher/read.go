@@ -157,9 +157,13 @@ func (r *Refresher) readLibrary(ctx context.Context, run *serverRun, lib plex.Li
 	if err != nil {
 		return readFailed(ctx, run, lib, err)
 	}
+	confirmed, err := r.confirmations(ctx, name, lib)
+	if err != nil {
+		return err
+	}
 	var seen []string
 	var wrong []wrongMatchItem
-	rd.Items, seen, wrong = listedRows(name, lib, items)
+	rd.Items, seen, wrong = listedRows(name, lib, items, confirmed)
 
 	var unseen []store.Item
 	if rd.Full {
@@ -415,14 +419,24 @@ func listSeries(ctx context.Context, client Plex, server string, lib plex.Librar
 	return items, nil
 }
 
+// confirmations returns the confirmations of the movies of lib by rating
+// key, or nil for a series library.
+func (r *Refresher) confirmations(ctx context.Context, server string, lib plex.Library) (map[string]store.Confirmation, error) {
+	if lib.Type != plex.MovieLibrary {
+		return nil, nil
+	}
+	return r.store.Confirmations(ctx, server, lib.ID)
+}
+
 // listedRows returns the cache row of each listed item with its reasons, the
-// listed rating keys, and the movies whose match is wrong.
-func listedRows(server string, lib plex.Library, items []plex.Item) (rows []store.Item, seen []string, wrong []wrongMatchItem) {
+// listed rating keys, and the movies whose match is wrong. confirmed holds
+// the confirmations of the library by rating key.
+func listedRows(server string, lib plex.Library, items []plex.Item, confirmed map[string]store.Confirmation) (rows []store.Item, seen []string, wrong []wrongMatchItem) {
 	rows = make([]store.Item, 0, len(items))
 	seen = make([]string, 0, len(items))
 	for _, it := range items {
 		row := storeItem(server, lib, it, itemReasons(it))
-		if wm := flagWrongMatch(&row, lib.Type, it); wm.Result == WrongMatchMismatched {
+		if wm := flagWrongMatch(&row, lib.Type, it, confirmed[it.RatingKey]); wm.Result == WrongMatchMismatched {
 			wrong = append(wrong, wrongMatchItem{title: it.Title, match: wm})
 		}
 		rows = append(rows, row)

@@ -26,9 +26,15 @@ func (c Confirmation) Equal(guid string, ids []string) bool {
 // SaveConfirmation saves the confirmation of the movie key in section. It
 // replaces an older confirmation of the movie. A missing library is a no-op.
 func (s *Store) SaveConfirmation(ctx context.Context, server, section, key string, c Confirmation, at time.Time) error {
+	return saveConfirmation(ctx, s.db, server, section, key, c, at)
+}
+
+// saveConfirmation upserts the confirmation c of the movie key with q, a
+// database or a transaction.
+func saveConfirmation(ctx context.Context, q stmtRunner, server, section, key string, c Confirmation, at time.Time) error {
 	ids := slices.Clone(c.IDs)
 	slices.Sort(ids)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO match_confirmation (server, section, rating_key, guid, path_ids, at)
+	_, err := q.ExecContext(ctx, `INSERT INTO match_confirmation (server, section, rating_key, guid, path_ids, at)
 		SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM library WHERE server = ? AND section = ?)
 		ON CONFLICT (server, rating_key) DO UPDATE SET
 		section = excluded.section, guid = excluded.guid, path_ids = excluded.path_ids, at = excluded.at`,

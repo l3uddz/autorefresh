@@ -36,7 +36,7 @@ type Plex interface {
 type Store interface {
 	FinishJob(int64, store.RunStart, store.RunResult, []store.RunItem) (bool, error)
 	SetStopped(context.Context, string, string, time.Time, bool) (bool, error)
-	ApplyCheck(string, store.Item, time.Time, int64, store.Observation) (bool, error)
+	ApplyCheck(string, store.Item, time.Time, int64, store.Observation, store.Confirmation) (bool, error)
 	ApplyCheckGone(server, key string, at time.Time, source store.Source, runID int64, obs store.Observation, merged string) (store.Item, bool, error)
 	Observe(server string, chain []int64, at time.Time) (store.Observation, error)
 	AddHold(ctx context.Context, server, key string) error
@@ -58,6 +58,9 @@ type Store interface {
 	SetPath(server, ratingKey, path string) error
 	TMDBID(server, ratingKey, source, externalID string) (tmdbID string, ok bool, err error)
 	SaveTMDBID(server, ratingKey, source, externalID, tmdbID string) error
+	SaveConfirmation(ctx context.Context, server, section, key string, c store.Confirmation, at time.Time) error
+	Confirmations(ctx context.Context, server, section string) (map[string]store.Confirmation, error)
+	Confirmation(ctx context.Context, server, key string) (store.Confirmation, error)
 	PruneServers(servers []string) ([]store.Pruned, error)
 	PruneSections(server string, sections []string) ([]store.Pruned, error)
 	StartRun(r store.RunStart) (int64, error)

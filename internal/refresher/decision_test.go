@@ -905,11 +905,11 @@ func (s failedFollowUp) RecordRequest(r store.Request) error {
 	return s.Store.RecordRequest(r)
 }
 
-func (s failedFollowUp) ApplyCheck(server string, it store.Item, at time.Time, runID int64, obs store.Observation) (bool, error) {
+func (s failedFollowUp) ApplyCheck(server string, it store.Item, at time.Time, runID int64, obs store.Observation, confirm store.Confirmation) (bool, error) {
 	if s.check {
 		return false, errDisk
 	}
-	return s.Store.ApplyCheck(server, it, at, runID, obs)
+	return s.Store.ApplyCheck(server, it, at, runID, obs, confirm)
 }
 
 // A store error in the follow-up of a run's match ends the run as a store

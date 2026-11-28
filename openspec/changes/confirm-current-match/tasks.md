@@ -11,10 +11,10 @@ Commit: `feat(store): keep confirmations of movie matches`
 
 Commit: `fix(refresher): stop flagging a match that Plex confirmed`
 
-- [ ] 2.1 Add the result `WrongMatchConfirmed` and `ConfirmedMatch`. Pass the confirmation to `flagWrongMatch` from `listedRows` (loaded once for each read of a movie library) and from `checkHeld`.
-- [ ] 2.2 Save a confirmation in `manualMatch` when the pick is the current match (`already matched`), and in `checkHeld` when a check after an accepted match reads the GUID of the match and has files.
-- [ ] 2.3 Keep every function at a cognitive complexity of 15 or less.
-- [ ] 2.4 Add tests:
+- [x] 2.1 Add the result `WrongMatchConfirmed` and `ConfirmedMatch`. Pass the confirmation to `flagWrongMatch` from `listedRows` (loaded once for each read of a movie library) and from `checkHeld`.
+- [x] 2.2 Save a confirmation in `manualMatch` when the pick is the current match (`already matched`), and through `ApplyCheck` when a check after an accepted match reads the GUID of the match and has path IDs.
+- [x] 2.3 Keep every function at a cognitive complexity of 15 or less.
+- [x] 2.4 Add tests:
   - Refresh now of a mismatched movie whose only reason is `mismatched`, whose search picks the current match: one confirmation, a plain refresh, and a check that moves the movie to Fixed;
   - a later read with the same GUID and path IDs adds no row;
   - a read with another GUID, or with other path IDs, flags the movie again;

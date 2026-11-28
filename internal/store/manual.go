@@ -240,8 +240,10 @@ func writeManualSnapshot(tx *sql.Tx, m ManualRecord, gone bool) error {
 // runID is the run that checked the item, which a completed event names;
 // 0: none. obs is the observation of the check; when the check must yield,
 // it saves a hold instead and returns ErrCheckYielded. Without a row, it
-// returns ErrNoItem.
-func (s *Store) ApplyCheck(server string, it Item, at time.Time, runID int64, obs Observation) (bool, error) {
+// returns ErrNoItem. A confirm with a GUID is saved as the confirmation of
+// the movie in the same transaction, so a check that yields or finds no
+// row saves none.
+func (s *Store) ApplyCheck(server string, it Item, at time.Time, runID int64, obs Observation, confirm Confirmation) (bool, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return false, fmt.Errorf("begin item check: %w", err)
@@ -250,6 +252,11 @@ func (s *Store) ApplyCheck(server string, it Item, at time.Time, runID int64, ob
 	prev, err := s.checkRow(tx, server, it.RatingKey, obs)
 	if err != nil {
 		return false, err
+	}
+	if confirm.GUID != "" {
+		if err := saveConfirmation(context.Background(), tx, server, prev.Section, it.RatingKey, confirm, at); err != nil {
+			return false, err
+		}
 	}
 	if it.Type == "" {
 		it.Type = prev.Type

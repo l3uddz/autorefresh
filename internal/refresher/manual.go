@@ -182,7 +182,22 @@ func (r *Refresher) manualMatch(ctx context.Context, item manualItem) (*fixMatch
 	if ev.fm == nil {
 		return nil, nil
 	}
+	if err := r.confirmCurrent(ctx, item, ev.fm, state); err != nil {
+		return nil, err
+	}
 	return r.keepMatch(ctx, item, lib, ev.fm, state), nil
+}
+
+// confirmCurrent saves a confirmation of the current match of a mismatched
+// movie with the IDs of the searched paths when the pick fm is that match,
+// because the search of the path IDs found it. It returns a store error
+// (ErrStore) or the error of ctx.
+func (r *Refresher) confirmCurrent(ctx context.Context, item manualItem, fm *fixMatch, state matchState) error {
+	if !state.isCurrent(fm) {
+		return nil
+	}
+	c := store.Confirmation{GUID: state.guid, IDs: idTitles(state.ids)}
+	return manualStoreError(r.store.SaveConfirmation(ctx, item.server.Name, item.row.Section, item.row.RatingKey, c, r.now()))
 }
 
 // matchState is what the first read of manualMatch found: an unmatched
@@ -208,6 +223,12 @@ func stateOf(row store.Item, live plex.Item, paths plex.Paths) (matchState, stri
 		return state, "no longer mismatched"
 	}
 	return state, state.lost(live)
+}
+
+// isCurrent reports whether the pick fm is the current match of a
+// mismatched movie.
+func (s matchState) isCurrent(fm *fixMatch) bool {
+	return !s.unmatched && fm.cand.GUID == s.guid
 }
 
 // lost returns why the live item no longer needs the fix match of the
@@ -291,7 +312,7 @@ func (r *Refresher) keepMatch(ctx context.Context, item manualItem, lib plex.Lib
 // matchLost returns why the fix match fm of keepMatch no longer applies,
 // with the error of a failed read, or "" when it still applies.
 func (r *Refresher) matchLost(ctx context.Context, item manualItem, fm *fixMatch, state matchState) (string, error) {
-	if !state.unmatched && fm.cand.GUID == state.guid {
+	if state.isCurrent(fm) {
 		return "already matched", nil
 	}
 	live, err := item.server.Plex.Item(ctx, item.row.RatingKey)
@@ -585,9 +606,13 @@ func (r *Refresher) checkHeld(ctx context.Context, item manualItem, run *serverR
 		return stepOtherGUID, nil
 	}
 	live.RatingKey = key
+	honoured, confirm, err := r.checkConfirmation(ctx, prev, live, fu)
+	if err != nil {
+		return 0, manualStoreError(err)
+	}
 	row := storeItem(server, plex.Library{ID: prev.Section, Type: prev.Type}, live, itemReasons(live))
-	flagWrongMatch(&row, prev.Type, live)
-	fixed, err := r.store.ApplyCheck(server, row, r.now(), runIDOf(run), obs)
+	flagWrongMatch(&row, prev.Type, live, honoured)
+	fixed, err := r.store.ApplyCheck(server, row, r.now(), runIDOf(run), obs, confirm)
 	step, err := r.checkSaved(item, fixed, err)
 	if err != nil || step == stepYielded || step == stepSettled && !fixed {
 		// A settled check that completed nothing found the row gone.
@@ -602,6 +627,29 @@ func (r *Refresher) checkHeld(ctx context.Context, item manualItem, run *serverR
 	saved.Reasons |= prev.Reasons & row.Keep
 	itemEvent(log.Info(), server, lib, saved).Bool("completed", fixed).Msg("Checked item")
 	return step, nil
+}
+
+// checkConfirmation returns the confirmation that the check of the movie
+// prev honours, and the confirmation that the check saves with its result.
+// After a match whose GUID the check read (fu.guid), both are that match
+// with the path IDs of the live files. Otherwise the check honours the
+// stored confirmation and saves none. A check of a series, or one without
+// path IDs, saves none.
+func (r *Refresher) checkConfirmation(ctx context.Context, prev store.Item, live plex.Item, fu followUp) (honoured, confirm store.Confirmation, err error) {
+	if prev.Type != plex.MovieLibrary {
+		return store.Confirmation{}, store.Confirmation{}, nil
+	}
+	ids := idTitles(parseIDs(live.Files))
+	if len(ids) == 0 {
+		// Without path IDs the movie is never mismatched.
+		return store.Confirmation{}, store.Confirmation{}, nil
+	}
+	if fu.guid != "" {
+		c := store.Confirmation{GUID: fu.guid, IDs: ids}
+		return c, c, nil
+	}
+	honoured, err = r.store.Confirmation(ctx, prev.Server, prev.RatingKey)
+	return honoured, store.Confirmation{}, err
 }
 
 // checkSaved returns the step of a check save with the error err: settled

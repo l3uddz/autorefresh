@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 )
@@ -131,4 +132,42 @@ func TestMigrationAddsConfirmations(t *testing.T) {
 	if n := countRows(t, s, "match_confirmation"); n != 0 {
 		t.Errorf("rows = %d, want an empty table", n)
 	}
+}
+
+// A check saves its confirmation in its own transaction: a check that
+// saves its result saves it, and a check that yields or finds no row saves
+// none.
+func TestApplyCheckSavesConfirmation(t *testing.T) {
+	c := Confirmation{GUID: "plex://movie/1", IDs: []string{"imdb-tt1"}}
+	t.Run("saved", func(t *testing.T) {
+		s := openTest(t)
+		cacheItem(t, s)
+		if _, err := s.ApplyCheck(srv, item("1", Mismatched), base, 0, Observation{}, c); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.Confirmation(context.Background(), srv, "1"); err != nil || !reflect.DeepEqual(got, c) {
+			t.Errorf("Confirmation = %+v, %v, want %+v", got, err, c)
+		}
+	})
+	t.Run("yielded", func(t *testing.T) {
+		s := openTest(t)
+		cacheItem(t, s)
+		// A check without a saved attempt of its action must yield.
+		if _, err := s.ApplyCheck(srv, item("1", 0), base, 0, observe(t, s, nil, base), c); !errors.Is(err, ErrCheckYielded) {
+			t.Fatalf("err = %v, want ErrCheckYielded", err)
+		}
+		if n := countRows(t, s, "match_confirmation"); n != 0 {
+			t.Errorf("rows = %d, want none", n)
+		}
+	})
+	t.Run("no row", func(t *testing.T) {
+		s := openTest(t)
+		apply(t, s, Read{Items: []Item{item("2", NoSummary)}})
+		if _, err := s.ApplyCheck(srv, item("1", 0), base, 0, Observation{}, c); !errors.Is(err, ErrNoItem) {
+			t.Fatalf("err = %v, want ErrNoItem", err)
+		}
+		if n := countRows(t, s, "match_confirmation"); n != 0 {
+			t.Errorf("rows = %d, want none", n)
+		}
+	})
 }
