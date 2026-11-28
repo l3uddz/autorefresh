@@ -398,7 +398,7 @@ Bulk refresh SHALL refresh the selected items of one server in a background job 
 
 ### Requirement: Bulk refresh checks each item again
 
-Before each request, a bulk refresh SHALL wait for the item lock and read the item again. It SHALL skip the item without a request when it is no longer cached or was never cached, when it is stopped, or when its attempt count changed since the job started.
+Before it handles each item, a bulk refresh SHALL wait for the item lock and read the item again. It SHALL skip the item without a request when it is no longer cached or was never cached, when it is stopped, or when its attempt count changed since the job started. It SHALL hold the item lock until the follow-up of the item ends, so the match of the item does not make its own follow-up refresh a change.
 
 #### Scenario: Item refreshed by hand during the job
 
