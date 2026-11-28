@@ -57,6 +57,34 @@ func TestJobsBulkAppliesTheAutomaticMatch(t *testing.T) {
 	if _, found := f.row(testServer, "1", "101"); found {
 		t.Error("complete item still in the cache")
 	}
+	if run := f.onlyRun(); run.Matched != 1 || run.Refreshed != 1 {
+		t.Errorf("run counts matched %d, refreshed %d, want 1 and 1", run.Matched, run.Refreshed)
+	}
+}
+
+// An unavailable server in the follow-up of an accepted match ends the job
+// as failed: the matched item stays accepted, and the next item is not
+// reached.
+func TestJobsBulkUnavailableFollowUpEndsTheJob(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	fp.refreshErrs["101"] = plex.ErrUnavailable
+	f.seed(testServer, moviesLib, incompleteItem("102"), store.NoSummary, 0)
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+
+	id, err := jobs.BulkRefresh(testServer, []string{"101", "102"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs.wg.Wait()
+	items, err := f.store.RunItems(t.Context(), id)
+	if err != nil || len(items) != 2 || items[0].Outcome != store.ItemAccepted || items[1].Outcome != store.ItemNotReached {
+		t.Fatalf("results = %+v, %v", items, err)
+	}
+	wantCalls(t, sends(fp.calls), "Match 101 plex://movie/m", "Refresh 101")
+	if run := f.onlyRun(); run.Status != store.RunFailed {
+		t.Errorf("run status = %q, want failed", run.Status)
+	}
 }
 
 // The end of the job during the fix match search of an item sends nothing,

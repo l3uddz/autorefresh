@@ -300,11 +300,8 @@ func (r *Refresher) bulkBatch(ctx context.Context, run *serverRun, admitted []bu
 		}
 		item := &items[i]
 		r.progress().ItemStarted(run.server.Name, a.shown)
-		sent, err := r.bulkItem(ctx, run.server, a, item)
-		if sent {
-			run.refreshes++
-			needPace = true
-		}
+		res, err := r.bulkItem(ctx, run.server, a, item)
+		needPace = run.countSent(res) || needPace
 		switch item.Outcome {
 		case store.ItemNotReached:
 			return err
@@ -321,20 +318,36 @@ func (r *Refresher) bulkBatch(ctx context.Context, run *serverRun, admitted []bu
 	return nil
 }
 
-func (r *Refresher) bulkItem(ctx context.Context, srv Server, a bulkAdmission, item *store.RunItem) (bool, error) {
+// countSent counts the match and the refresh that res sent, and reports
+// whether res sent any request.
+func (run *serverRun) countSent(res RefreshResult) bool {
+	if res.Matched {
+		run.matches++
+	}
+	if res.Refreshed {
+		run.refreshes++
+	}
+	return res.Matched || res.Refreshed
+}
+
+// bulkItem handles one item of a bulk refresh with refreshNow, unless the
+// item changed since the job started. It returns what refreshNow sent, and
+// the error that ends the job: also the error that ended the follow-up of
+// an accepted request, whose item stays accepted.
+func (r *Refresher) bulkItem(ctx context.Context, srv Server, a bulkAdmission, item *store.RunItem) (RefreshResult, error) {
 	if !a.cached {
 		item.Outcome = store.ItemNotCached
-		return false, nil
+		return RefreshResult{}, nil
 	}
 	unlock, err := r.locks.lock(ctx, srv.Name, item.RatingKey)
 	if err != nil {
-		return false, err
+		return RefreshResult{}, err
 	}
 	defer unlock()
 	row, cached, _, err := r.store.KnownItem(srv.Name, item.RatingKey)
 	switch {
 	case err != nil:
-		return false, fmt.Errorf("%w: %w", ErrStore, err)
+		return RefreshResult{}, fmt.Errorf("%w: %w", ErrStore, err)
 	case !cached:
 		item.Outcome = store.ItemNotCached
 	case !row.StoppedAt.IsZero():
@@ -342,11 +355,13 @@ func (r *Refresher) bulkItem(ctx context.Context, srv Server, a bulkAdmission, i
 	case row.Attempts != a.attempts:
 		item.Outcome = store.ItemChanged
 	default:
-		_, err := r.refreshNow(ctx, manualItem{server: srv, row: row, cached: true})
-		sent := !errors.Is(err, ErrNotSent)
-		return sent, bulkPlexOutcome(ctx, item, sent, err)
+		res, err := r.refreshNow(ctx, manualItem{server: srv, row: row, cached: true})
+		if err := bulkPlexOutcome(ctx, item, !errors.Is(err, ErrNotSent), err); err != nil {
+			return res, err
+		}
+		return res, res.FollowUp
 	}
-	return false, nil
+	return RefreshResult{}, nil
 }
 
 func bulkPlexOutcome(ctx context.Context, item *store.RunItem, sent bool, err error) error {
