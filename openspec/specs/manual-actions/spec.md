@@ -373,7 +373,7 @@ Run now and bulk refresh SHALL run as background jobs. The action SHALL answer w
 
 ### Requirement: Bulk refresh
 
-Bulk refresh SHALL refresh the selected items of one server in a background job with its own run record of the kind bulk refresh and the source manual. It SHALL handle each item in the order of the selection as Refresh now does, with the same code: the automatic fix match decision of an item that Refresh now matches, the match of a pick with its follow-up refresh and checks, or else a refresh with its checks. It SHALL record each request and decision as Refresh now does, and wait `refresh-delay` after an item that sent a request before the next cached item. It SHALL also refresh an item whose only reasons are ignored. Because the job holds the run lock for its whole length, a long bulk refresh SHALL refuse Run now and skip scheduled starts until it ends.
+Bulk refresh SHALL refresh the selected items of one server in a background job with its own run record of the kind bulk refresh and the source manual. It SHALL handle each item in the order of the selection as Refresh now does, with the same code: the automatic fix match decision of an item that Refresh now matches, the match of a pick with its follow-up refresh and checks, or else a refresh with its checks. It SHALL record each request and decision as Refresh now does, count an item that its checks or a merge complete as completed for the bulk run, and wait `refresh-delay` after an item that sent a request before the next cached item. It SHALL also refresh an item whose only reasons are ignored. Because the job holds the run lock for its whole length, a long bulk refresh SHALL refuse Run now and skip scheduled starts until it ends.
 
 #### Scenario: Ignored reason
 
@@ -398,7 +398,7 @@ Bulk refresh SHALL refresh the selected items of one server in a background job 
 
 ### Requirement: Bulk refresh checks each item again
 
-Before it handles each item, a bulk refresh SHALL wait for the item lock and read the item again. It SHALL skip the item without a request when it is no longer cached or was never cached, when it is stopped, or when its attempt count changed since the job started. It SHALL hold the item lock until the follow-up of the item ends, so the match of the item does not make its own follow-up refresh a change.
+Before it handles each item that was cached when the job started, a bulk refresh SHALL wait for the item lock and read the item again. It SHALL skip the item without a request when it is no longer cached or was never cached, when it is stopped, or when its attempt count changed since the job started. It SHALL hold the item lock until the follow-up of the item ends, so the match of the item does not make its own follow-up refresh a change.
 
 #### Scenario: Item refreshed by hand during the job
 
