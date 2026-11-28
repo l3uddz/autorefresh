@@ -138,8 +138,13 @@ describe('run groups', () => {
     expect(values(run)).toEqual([
       ['Read', 40, false], ['Refreshes sent', 2, true], ['Matches sent', 1, true], ['Failed', 1, true], ['Fixed', 3, true], ['Due', 5, false],
     ]);
+    expect(values(record({ kind: 'bulk-refresh', selected: 4, refreshed: 3, failed: 1, skipped: 1 }))).toEqual([
+      ['Selected', 4, false], ['Refreshes sent', 3, true], ['Matches sent', 0, false], ['Failed', 1, true], ['Skipped', 1, true],
+    ]);
+    // The items of a bulk refresh have no request kind, so with a match the
+    // refresh count lists no items.
     expect(values(record({ kind: 'bulk-refresh', selected: 4, refreshed: 3, matched: 2, failed: 1, skipped: 1 }))).toEqual([
-      ['Selected', 4, false], ['Refreshes sent', 3, true], ['Matches sent', 2, false], ['Failed', 1, true], ['Skipped', 1, true],
+      ['Selected', 4, false], ['Refreshes sent', 3, false], ['Matches sent', 2, false], ['Failed', 1, true], ['Skipped', 1, true],
     ]);
   });
 
