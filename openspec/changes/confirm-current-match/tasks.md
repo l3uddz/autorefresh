@@ -34,8 +34,8 @@ Commit: `feat(web): report a confirmed match in the live view`
 
 Commit: `feat(web): show a match that Plex confirmed`
 
-- [ ] 4.1 Add `confirmed` to the `mismatch` result type, and in `wrongmatch.tsx` the info `Banner` "Plex confirmed this match for the IDs in its paths" with the source lines. Use Astryx components only.
-- [ ] 4.2 Add Vitest tests for the note and for the warning, which shows only for `mismatched`.
+- [x] 4.1 Add `confirmed` to the `mismatch` result type, and in `wrongmatch.tsx` the info `Banner` "Plex confirmed this match for the IDs in its paths" with the source lines. Use Astryx components only.
+- [x] 4.2 Add Vitest tests for the note and for the warning, which shows only for `mismatched`.
 
 ## 5. Documentation
 

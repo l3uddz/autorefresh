@@ -18,12 +18,22 @@ interface LiveState {
   error: Error | null;
 }
 
-/** Warns that Plex matched a movie to another entry than its path names.
- * It shows nothing without a live view, while the live view fails, or for
- * another result. Fix match or Refresh now in the detail fixes it, so the
+/** Warns that Plex matched a movie to another entry than its path names,
+ * or notes that Plex confirmed the match for the IDs in its paths. It shows
+ * nothing without a live view, while the live view fails, or for another
+ * result. Fix match or Refresh now in the detail fixes a wrong match, so the
  * banner has no button. */
-export function WrongMatchWarning({ live: { data, error } }: { live: LiveState }) {
+export function WrongMatchBanner({ live: { data, error } }: { live: LiveState }) {
   const mismatch = error ? undefined : data?.mismatch;
+  if (mismatch?.result === 'confirmed') {
+    return (
+      <Banner
+        status="info"
+        title="Plex confirmed this match for the IDs in its paths"
+        description={<SourceLines sources={mismatch.sources} />}
+      />
+    );
+  }
   if (mismatch?.result !== 'mismatched') return null;
   return (
     <Banner
@@ -32,11 +42,20 @@ export function WrongMatchWarning({ live: { data, error } }: { live: LiveState }
       description={
         <VStack gap={1}>
           <Text color="inherit">Use Fix match to choose the right one, or Refresh now to try the automatic fix match.</Text>
-          {sourceLines(mismatch.sources).map(line => (
-            <Text key={line} type="code" color="inherit">{line}</Text>
-          ))}
+          <SourceLines sources={mismatch.sources} />
         </VStack>
       }
     />
+  );
+}
+
+/** One code line for each compared source. */
+function SourceLines({ sources }: { sources: ComparedSource[] }) {
+  return (
+    <VStack gap={1}>
+      {sourceLines(sources).map(line => (
+        <Text key={line} type="code" color="inherit">{line}</Text>
+      ))}
+    </VStack>
   );
 }

@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { LiveItem } from './api';
 import { Reasons } from './media';
-import { WrongMatchWarning } from './wrongmatch';
+import { WrongMatchBanner } from './wrongmatch';
 
 const live: LiveItem = {
   guid: 'plex://movie/5d77',
@@ -21,23 +21,41 @@ const live: LiveItem = {
 
 describe('wrong match warning', () => {
   it('names each disagreeing source and points to Fix match and Refresh now', () => {
-    const html = renderToString(<WrongMatchWarning live={{ data: live, error: null }} />);
+    const html = renderToString(<WrongMatchBanner live={{ data: live, error: null }} />);
     expect(html).toContain('Plex matched this movie to a different entry than its path names');
     expect(html).toContain('Use Fix match to choose the right one, or Refresh now to try the automatic fix match.');
     expect(html).toContain('TMDB: path 100, Plex 200');
     expect(html).toContain('IMDb: path tt5, Plex tt6, tt7');
     expect(html).not.toContain('<button');
+    expect(html).not.toContain('Plex confirmed');
+  });
+
+  it('notes a confirmed match with its sources and no warning', () => {
+    const confirmed: LiveItem = {
+      ...live,
+      mismatch: { result: 'confirmed', sources: [{ source: 'imdb', path: 'tt13444014', plex: ['tt2183014'] }] },
+    };
+    const html = renderToString(<WrongMatchBanner live={{ data: confirmed, error: null }} />);
+    expect(html).toContain('Plex confirmed this match for the IDs in its paths');
+    expect(html).toContain('IMDb: path tt13444014, Plex tt2183014');
+    expect(html).not.toContain('Plex matched this movie to a different entry');
+    expect(html).not.toContain('Use Fix match');
+  });
+
+  it('hides the confirmed note while a refetch fails', () => {
+    const confirmed: LiveItem = { ...live, mismatch: { result: 'confirmed', sources: [] } };
+    expect(renderToString(<WrongMatchBanner live={{ data: confirmed, error: new Error('Plex unavailable') }} />)).toBe('');
   });
 
   it('shows nothing without a live view', () => {
-    expect(renderToString(<WrongMatchWarning live={{ error: null }} />)).toBe('');
+    expect(renderToString(<WrongMatchBanner live={{ error: null }} />)).toBe('');
   });
 
   it('shows nothing for another result or without a check', () => {
     for (const result of ['agrees', 'undecided', 'no-path-ids'] as const) {
-      expect(renderToString(<WrongMatchWarning live={{ data: { ...live, mismatch: { result, sources: [] } }, error: null }} />)).toBe('');
+      expect(renderToString(<WrongMatchBanner live={{ data: { ...live, mismatch: { result, sources: [] } }, error: null }} />)).toBe('');
     }
-    expect(renderToString(<WrongMatchWarning live={{ data: { ...live, mismatch: undefined }, error: null }} />)).toBe('');
+    expect(renderToString(<WrongMatchBanner live={{ data: { ...live, mismatch: undefined }, error: null }} />)).toBe('');
   });
 
   it('hides the warning of an older answer while a refetch fails', async () => {
@@ -48,7 +66,7 @@ describe('wrong match warning', () => {
     const state = client.getQueryState<LiveItem, Error>(key);
     expect(state?.data).toBe(live);
     expect(state?.error?.message).toBe('Plex unavailable');
-    expect(renderToString(<WrongMatchWarning live={{ data: state?.data, error: state?.error ?? null }} />)).toBe('');
+    expect(renderToString(<WrongMatchBanner live={{ data: state?.data, error: state?.error ?? null }} />)).toBe('');
   });
 });
 
