@@ -141,11 +141,12 @@ export function runCounts(run: RunRecord): RunCount[] {
   if (run.kind === 'bulk-refresh') {
     return [
       { name: 'Selected', value: run.selected },
-      // The result of a bulk item has no request kind, so the refresh count
-      // lists the items only when the job sent no match.
+      // The result of a bulk item has no request kind and stays accepted
+      // when the refresh after its match fails, so the refresh and failure
+      // counts list the items only when the job sent no match.
       { name: 'Refreshes sent', value: run.refreshed, shows: run.matched ? undefined : sentAs('refresh') },
       { name: 'Matches sent', value: run.matched },
-      { name: 'Failed', value: run.failed, shows: failed },
+      { name: 'Failed', value: run.failed, shows: run.matched ? undefined : failed },
       { name: 'Skipped', value: run.skipped, shows: inGroup('skipped') },
     ];
   }
