@@ -101,24 +101,31 @@ type RefreshResult struct {
 	Checked bool
 }
 
-// RefreshItem handles the item now as a run handles a due item, and
-// records each step as a manual action. A cached item that
-// refreshSeeksMatch gets the automatic fix match decision, also before its
-// first refresh, and the decision is recorded. With a pick, RefreshItem
-// applies the match and follows it up as settleMatch does. Otherwise, also when the decision
-// failed, it requests a refresh and then checks a cached item as
-// followUpCheck does. It returns the error of the Plex request, a store
-// error (ErrStore), or the error of ctx. It logs a failed follow-up,
-// because Plex accepted the request.
+// RefreshItem admits the item and handles it with refreshNow.
 func (r *Refresher) RefreshItem(ctx context.Context, server, key string) (RefreshResult, error) {
 	item, done, err := r.admitItem(server, key, false)
 	if err != nil {
 		return RefreshResult{}, err
 	}
 	defer done()
+	return r.refreshNow(ctx, item)
+}
+
+// refreshNow handles the item, whose item lock the caller holds, now as a
+// run handles a due item, and records each step as a manual action: the
+// Refresh now of one item and of each item of a bulk refresh. A cached item
+// that refreshSeeksMatch gets the automatic fix match decision, also before
+// its first refresh, and the decision is recorded. With a pick, refreshNow
+// applies the match and follows it up as settleMatch does. Otherwise, also
+// when the decision failed, it requests a refresh and then checks a cached
+// item as followUpCheck does. It returns the error of the Plex request,
+// ErrNotSent when it sent no request, a store error (ErrStore), or the
+// error of ctx. It logs a failed follow-up, because Plex accepted the
+// request.
+func (r *Refresher) refreshNow(ctx context.Context, item manualItem) (RefreshResult, error) {
 	fm, err := r.manualMatch(ctx, item)
 	if err != nil {
-		return RefreshResult{}, err
+		return RefreshResult{}, fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
 	if fm != nil {
 		checked, err := r.applyMatch(ctx, item, fm)

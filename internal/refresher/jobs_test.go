@@ -36,6 +36,57 @@ func TestJobsBulkRefreshesIgnoredItem(t *testing.T) {
 	}
 }
 
+// A bulk refresh handles each item as Refresh now does: it applies the
+// automatic fix match of an unmatched item and checks it until the check
+// completes the item.
+func TestJobsBulkAppliesTheAutomaticMatch(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+
+	id, err := jobs.BulkRefresh(testServer, []string{"101"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs.wg.Wait()
+	items, err := f.store.RunItems(t.Context(), id)
+	if err != nil || len(items) != 1 || items[0].Outcome != store.ItemAccepted {
+		t.Fatalf("results = %+v, %v", items, err)
+	}
+	wantCalls(t, sends(fp.calls), "Match 101 plex://movie/m", "Refresh 101")
+	if _, found := f.row(testServer, "1", "101"); found {
+		t.Error("complete item still in the cache")
+	}
+}
+
+// The end of the job during the fix match search of an item sends nothing,
+// and the item keeps not-reached.
+func TestJobsBulkCanceledDuringSearch(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+	ids := make(chan int64, 1)
+	fp.onCall = func(call string) {
+		if call == "ItemWithPaths 101" {
+			if err := jobs.Cancel(<-ids); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+
+	runID, err := jobs.BulkRefresh(testServer, []string{"101"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids <- runID
+	jobs.wg.Wait()
+	items, err := f.store.RunItems(t.Context(), runID)
+	if err != nil || len(items) != 1 || items[0].Outcome != store.ItemNotReached {
+		t.Fatalf("results = %+v, %v", items, err)
+	}
+	wantCalls(t, sends(fp.calls))
+}
+
 func TestJobsScheduledSkipsOverlappingStart(t *testing.T) {
 	buf := captureJobsLog(t)
 

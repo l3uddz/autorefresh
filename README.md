@@ -70,6 +70,7 @@ If the reverse proxy connects to autorefresh over plain HTTP, pass the original 
 A movie with the reason `mismatched` has a pink badge. Its detail page shows the ID in the path and the IDs that Plex lists. To fix it:
 
 - Click Refresh now. Autorefresh searches Plex for the ID in the path. If the search finds another movie, autorefresh applies that match.
+- To fix many movies at once, select them in the Items table and click Refresh. Autorefresh handles each selected movie as it handles one.
 - If the search finds the current match, the match is right. The path holds another ID of the same film, for example an old IMDb ID. Autorefresh then remembers that the match is right and stops the flag.
 - Use Fix match to choose the match yourself. Autorefresh remembers the match that you apply, also when it is the current match.
 

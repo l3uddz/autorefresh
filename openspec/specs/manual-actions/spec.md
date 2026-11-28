@@ -121,13 +121,13 @@ Just before it applies a picked match after searching, autorefresh SHALL read th
 - **WHEN** the read just before the match fails
 - **THEN** autorefresh sends no match and sends only the refresh
 
-#### Scenario: Mismatched movie got another match during the search
+#### Scenario: Unmatched movie got another match during the search
 
 - **GIVEN** a mismatched movie matched to `plex://movie/200` at the first read
 - **WHEN** Plex shows `plex://movie/300` just before the match, whose IDs also disagree with the path
 - **THEN** autorefresh sends only the refresh and the action reports no applied match
 
-#### Scenario: Mismatched movie no longer disagrees just before the match
+#### Scenario: Unmatched movie no longer disagrees just before the match
 
 - **GIVEN** a mismatched movie matched to `plex://movie/200` at the first read
 - **WHEN** Plex still shows `plex://movie/200` just before the match, but now lists an external ID that agrees with the path, or none that can be compared
@@ -373,13 +373,23 @@ Run now and bulk refresh SHALL run as background jobs. The action SHALL answer w
 
 ### Requirement: Bulk refresh
 
-Bulk refresh SHALL refresh the selected items of one server in a background job with its own run record of the kind bulk refresh and the source manual. It SHALL send a plain refresh for each item in the order of the selection, record each request with the source manual, and wait `refresh-delay` between requests. It SHALL run no fix match and no check, and SHALL also refresh an item whose only reasons are ignored.
+Bulk refresh SHALL refresh the selected items of one server in a background job with its own run record of the kind bulk refresh and the source manual. It SHALL handle each item in the order of the selection as Refresh now does, with the same code: the automatic fix match decision of an item that Refresh now matches, the match of a pick with its follow-up refresh and checks, or else a refresh with its checks. It SHALL record each request and decision as Refresh now does, and wait `refresh-delay` after an item that sent a request before the next cached item. It SHALL also refresh an item whose only reasons are ignored. Because the job holds the run lock for its whole length, a long bulk refresh SHALL refuse Run now and skip scheduled starts until it ends.
 
 #### Scenario: Ignored reason
 
 - **GIVEN** `no-summary` is in `ignore-reasons`
 - **WHEN** the user bulk refreshes an item whose only reason is a missing summary
 - **THEN** Plex gets the refresh and the item result is `accepted`
+
+#### Scenario: Unmatched movie
+
+- **WHEN** the user bulk refreshes an unmatched movie whose path ID search picks one candidate
+- **THEN** Plex gets the match and a follow-up refresh, the checks read the item, and the item result is `accepted`
+
+#### Scenario: Canceled during the search
+
+- **WHEN** the job ends during the fix match search of an item
+- **THEN** Plex gets no request for it and the item keeps `not-reached`
 
 #### Scenario: Pacing
 
@@ -619,7 +629,7 @@ A check SHALL save nothing, also for a 404, and SHALL add a hold when no write a
 
 When refreshing a cached movie with the reason `mismatched` and `mismatched` not ignored, autorefresh SHALL read the movie from Plex first. If Plex shows it without a GUID or no longer mismatched, it SHALL send a plain refresh without a search. Otherwise it SHALL run automatic fix match with those paths, record the decision, and apply and follow up a pick whose GUID differs from the current match. A decision without such a pick SHALL give a plain refresh.
 
-#### Scenario: Mismatched movie with a pick
+#### Scenario: Unmatched movie with a pick
 
 - **GIVEN** a cached movie with the reason `mismatched`, matched to `plex://movie/200`, whose path names `{tmdb-100}`
 - **AND** the search of `tmdb-100` finds one candidate, `plex://movie/100`
