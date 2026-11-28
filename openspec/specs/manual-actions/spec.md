@@ -412,16 +412,21 @@ Before each request, a bulk refresh SHALL wait for the item lock and read the it
 
 ### Requirement: Result of each bulk item
 
-A bulk refresh SHALL store one result for each selected item: `accepted`, `failed` with the error, `gone`, `stopped`, `changed`, `not-cached`, or `not-reached`. A 404 answer or another failed request SHALL not end the job. An unavailable server, a store failure, or the end of the job SHALL end it, and the items that it did not reach SHALL keep `not-reached`.
+A bulk refresh SHALL store one result for each selected item: `accepted`, `failed` with the error, `gone`, `stopped`, `changed`, `not-cached`, or `not-reached`. The result SHALL be the answer to the first request of the item, the match or the refresh. A 404 answer or another failed request SHALL not end the job. An unavailable server, a store failure, or the end of the job SHALL end it, also in the follow-up of a request that Plex accepted, and the items that it did not reach SHALL keep `not-reached`.
 
 #### Scenario: Server unavailable
 
-- **WHEN** a request of the job finds the server unavailable
+- **WHEN** the first request of an item finds the server unavailable
 - **THEN** that item is `failed`, the job ends as failed, and the later items are `not-reached`
+
+#### Scenario: Server unavailable after an accepted match
+
+- **WHEN** Plex accepts the match of an item and its follow-up refresh finds the server unavailable
+- **THEN** that item is `accepted`, the run counts the failed refresh, the job ends as failed, and the later items are `not-reached`
 
 #### Scenario: Recording fails
 
-- **WHEN** the store cannot record a request that Plex answered
+- **WHEN** the store cannot record the first request of an item that Plex answered
 - **THEN** that item is `failed` with the error `recording failed` and the job ends as failed
 
 ### Requirement: Cancel a job
