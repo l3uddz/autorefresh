@@ -419,7 +419,7 @@ Bulk Stop trying SHALL ask for a confirmation that names the number of items and
 
 ### Requirement: Bulk refresh start
 
-Bulk Refresh SHALL ask for a confirmation that names the number of refresh requests, says that they run one at a time with the configured refresh delay, and, for several servers, that the servers take turns. After the first server accepts its job, a toast SHALL name the item count and, for several servers, the first server and the servers that follow, and SHALL point to the Status page.
+Bulk Refresh SHALL ask for a confirmation that names the number of items, says that they run one at a time with the configured refresh delay as Refresh now does, that an unmatched or mismatched movie can get a new match, and, for several servers, that the servers take turns. After the first server accepts its job, a toast SHALL name the item count and, for several servers, the first server and the servers that follow, and SHALL point to the Status page.
 
 #### Scenario: Two servers
 
