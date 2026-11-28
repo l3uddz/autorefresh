@@ -121,13 +121,13 @@ Just before it applies a picked match after searching, autorefresh SHALL read th
 - **WHEN** the read just before the match fails
 - **THEN** autorefresh sends no match and sends only the refresh
 
-#### Scenario: Unmatched movie got another match during the search
+#### Scenario: Mismatched movie got another match during the search
 
 - **GIVEN** a mismatched movie matched to `plex://movie/200` at the first read
 - **WHEN** Plex shows `plex://movie/300` just before the match, whose IDs also disagree with the path
 - **THEN** autorefresh sends only the refresh and the action reports no applied match
 
-#### Scenario: Unmatched movie no longer disagrees just before the match
+#### Scenario: Mismatched movie no longer disagrees just before the match
 
 - **GIVEN** a mismatched movie matched to `plex://movie/200` at the first read
 - **WHEN** Plex still shows `plex://movie/200` just before the match, but now lists an external ID that agrees with the path, or none that can be compared
@@ -629,7 +629,7 @@ A check SHALL save nothing, also for a 404, and SHALL add a hold when no write a
 
 When refreshing a cached movie with the reason `mismatched` and `mismatched` not ignored, autorefresh SHALL read the movie from Plex first. If Plex shows it without a GUID or no longer mismatched, it SHALL send a plain refresh without a search. Otherwise it SHALL run automatic fix match with those paths, record the decision, and apply and follow up a pick whose GUID differs from the current match. A decision without such a pick SHALL give a plain refresh.
 
-#### Scenario: Unmatched movie with a pick
+#### Scenario: Mismatched movie with a pick
 
 - **GIVEN** a cached movie with the reason `mismatched`, matched to `plex://movie/200`, whose path names `{tmdb-100}`
 - **AND** the search of `tmdb-100` finds one candidate, `plex://movie/100`
