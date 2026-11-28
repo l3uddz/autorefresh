@@ -39,6 +39,7 @@ type Store interface {
 	ItemDetail(ctx context.Context, server, ratingKey string, rules store.DueRules) (store.ListItem, bool, error)
 	TimelineContext(ctx context.Context, server, ratingKey string) ([]store.Event, error)
 	FillPath(ctx context.Context, server, ratingKey, path string) (string, error)
+	Confirmation(ctx context.Context, server, key string) (store.Confirmation, error)
 }
 
 // PlexServer is one configured Plex server.

@@ -28,7 +28,7 @@ Commit: `fix(refresher): stop flagging a match that Plex confirmed`
 
 Commit: `feat(web): report a confirmed match in the live view`
 
-- [ ] 3.1 Read the confirmation in `liveMismatch` and give the result `confirmed`. Add tests for `confirmed`, and for a confirmation of another GUID that keeps `mismatched`.
+- [x] 3.1 Read the confirmation in `liveMismatch` and give the result `confirmed`. Add tests for `confirmed`, and for a confirmation of another GUID that keeps `mismatched`.
 
 ## 4. Dashboard: show a confirmed match
 
