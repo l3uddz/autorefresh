@@ -82,8 +82,8 @@ func TestJobsBulkUnavailableFollowUpEndsTheJob(t *testing.T) {
 		t.Fatalf("results = %+v, %v", items, err)
 	}
 	wantCalls(t, sends(fp.calls), "Match 101 plex://movie/m", "Refresh 101")
-	if run := f.onlyRun(); run.Status != store.RunFailed {
-		t.Errorf("run status = %q, want failed", run.Status)
+	if run := f.onlyRun(); run.Status != store.RunFailed || run.Matched != 1 || run.Refreshed != 1 || run.Failed != 1 {
+		t.Errorf("run = %+v, want failed with 1 match, 1 refresh, and 1 failure", run)
 	}
 }
 
@@ -113,6 +113,9 @@ func TestJobsBulkCanceledDuringSearch(t *testing.T) {
 		t.Fatalf("results = %+v, %v", items, err)
 	}
 	wantCalls(t, sends(fp.calls))
+	if run := f.onlyRun(); run.Status != store.RunCanceled {
+		t.Errorf("run status = %q, want canceled", run.Status)
+	}
 }
 
 func TestJobsScheduledSkipsOverlappingStart(t *testing.T) {

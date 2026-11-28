@@ -102,9 +102,13 @@ type RefreshResult struct {
 	// Matched and Refreshed are true when a match request and a refresh
 	// request went to Plex, also ones that failed.
 	Matched, Refreshed bool
+	// RefreshFailed is true when Plex answered the refresh that follows up a
+	// match with an error other than 404.
+	RefreshFailed bool
 	// FollowUp is the error that ended the follow-up after Plex accepted the
 	// request: a store error (ErrStore), an unavailable server, or the end of
-	// ctx. The request stays accepted, and the error is already logged.
+	// ctx. The request stays accepted. Every error but the end of ctx is
+	// already logged.
 	FollowUp error
 }
 
@@ -358,11 +362,11 @@ func (r *Refresher) ApplyMatch(ctx context.Context, server, ratingKey string, ca
 // RefreshResult.FollowUp.
 func (r *Refresher) applyMatch(ctx context.Context, item manualItem, fm *fixMatch) (RefreshResult, error) {
 	match, _, err := r.sendManual(ctx, item.server, item.row, item.cached, fm, "")
-	res := RefreshResult{Match: target(fm), Matched: !errors.Is(err, ErrNotSent)}
 	if err != nil {
-		return res, err
+		return RefreshResult{Match: target(fm), Matched: !errors.Is(err, ErrNotSent)}, err
 	}
-	res.Checked, res.Refreshed, err = r.settleMatch(ctx, item, nil, match, fm.cand.GUID)
+	res, err := r.settleMatch(ctx, item, nil, match, fm.cand.GUID)
+	res.Match, res.Matched = target(fm), true
 	return r.followedUp(item, res, err), nil
 }
 
@@ -382,36 +386,39 @@ var matchCheckDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Se
 // error (ErrStore). It logs any other failure, because Plex accepted the
 // match and the next run reads the item again. An unavailable server or
 // the end of ctx (stopError) ends the follow-up and is returned, which
-// ends the run of the server as a failed request does. checked is the
-// result of followUpCheck, and refreshed reports whether the refresh went
-// to Plex.
-func (r *Refresher) settleMatch(ctx context.Context, item manualItem, run *serverRun, match store.AttemptResult, guid string) (checked, refreshed bool, err error) {
+// ends the run of the server as a failed request does. The result has
+// Checked, the result of followUpCheck, and tells whether the refresh went
+// to Plex and whether Plex answered it with an error other than 404.
+func (r *Refresher) settleMatch(ctx context.Context, item manualItem, run *serverRun, match store.AttemptResult, guid string) (RefreshResult, error) {
 	refresh, merged, err := r.followUpRefresh(ctx, item, run, match.ID, guid)
-	refreshed = !errors.Is(err, ErrNotSent) && !errors.Is(err, store.ErrHeld)
+	var res RefreshResult
+	res.Refreshed = !errors.Is(err, ErrNotSent) && !errors.Is(err, store.ErrHeld)
 	if merged {
 		// The store holds the final state of the item: Plex merged it into
 		// the item that already had the match.
-		return true, refreshed, nil
+		res.Checked = true
+		return res, nil
 	}
 	if err != nil {
 		if errors.Is(err, store.ErrHeld) {
 			log.Info().Str("server", item.server.Name).Str("title", item.row.Title).Str("reason", "held").
 				Msg("Skipped follow-up refresh")
-			return false, false, nil
+			return res, nil
 		}
 		gone := errors.Is(err, plex.ErrNotFound)
+		res.RefreshFailed = res.Refreshed && !gone && !errors.Is(err, ErrStore)
 		if end, stop := r.settleFailed(ctx, item, "refresh", err); end || gone {
 			if item.cached && !gone {
 				stop = errors.Join(stop, r.addHold(ctx, item))
 			}
-			return false, refreshed, stop
+			return res, stop
 		}
 	}
 	if !item.cached {
-		return false, refreshed, nil
+		return res, nil
 	}
-	checked, err = r.followUpCheck(ctx, item, run, followUp{chain: chainOf(match, refresh), guid: guid})
-	return checked, refreshed, err
+	res.Checked, err = r.followUpCheck(ctx, item, run, followUp{chain: chainOf(match, refresh), guid: guid})
+	return res, err
 }
 
 // followUp is what the checks after an accepted request confirm: the write

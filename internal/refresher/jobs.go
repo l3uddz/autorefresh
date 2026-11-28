@@ -318,14 +318,18 @@ func (r *Refresher) bulkBatch(ctx context.Context, run *serverRun, admitted []bu
 	return nil
 }
 
-// countSent counts the match and the refresh that res sent, and reports
-// whether res sent any request.
+// countSent counts the match and the refresh that res sent, and a failed
+// follow-up refresh, and reports whether res sent any request. bulkBatch
+// counts the failure of the first request of the item by its outcome.
 func (run *serverRun) countSent(res RefreshResult) bool {
 	if res.Matched {
 		run.matches++
 	}
 	if res.Refreshed {
 		run.refreshes++
+	}
+	if res.RefreshFailed {
+		run.failures++
 	}
 	return res.Matched || res.Refreshed
 }
@@ -405,5 +409,5 @@ func (r *Refresher) finishBulk(ctx context.Context, run *serverRun, items []stor
 		log.Error().Str("server", run.server.Name).Int64("run", run.id).Err(saveErr).Msg("Recording bulk refresh failed")
 	}
 	log.Info().Str("server", run.server.Name).Int("selected", run.selected).Int("refresh_requests", run.refreshes).
-		Int("failed_requests", run.failures).Int("skipped_items", run.skipped).Dur("duration", r.now().Sub(run.began)).Msg("Bulk refresh summary")
+		Int("match_requests", run.matches).Int("failed_requests", run.failures).Int("skipped_items", run.skipped).Dur("duration", r.now().Sub(run.began)).Msg("Bulk refresh summary")
 }
