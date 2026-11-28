@@ -89,7 +89,7 @@ The decision log and the history do not change. The decision event already shows
 
 ## Risks / Trade-offs
 
-- [Risk] A hand Fix match to a wrong candidate is confirmed, so the warning goes away for that wrong match. → The user chose the match. A new match or new path IDs void the confirmation. The proposal names this as a decision for the maintainer.
+- [Risk] A hand Fix match to a wrong candidate is confirmed, so the warning goes away for that wrong match. → The user chose the match, and the maintainer chose that a hand match confirms. A new match or new path IDs void the confirmation.
 - [Risk] Plex's search resolves a path ID wrongly. → Autorefresh already trusts the same search to pick a match. The confirmation adds no new trust.
 - [Trade-off] A confirmed movie whose only reason was `mismatched` gets a `completed` event credited to the refresh. Nothing was rematched, but the history keeps the decision that shows why.
 - [Trade-off] The confirmation of an item that Plex deleted stays until its library is pruned. Each row is small, and a new item has a new rating key.

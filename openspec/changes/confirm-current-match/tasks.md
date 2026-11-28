@@ -19,6 +19,7 @@ Commit: `fix(refresher): stop flagging a match that Plex confirmed`
   - a later read with the same GUID and path IDs adds no row;
   - a read with another GUID, or with other path IDs, flags the movie again;
   - a hand match to the current GUID, whose check saves a confirmation;
+  - a movie whose decision has no pick, and whose later hand match to another GUID saves a confirmation and clears `mismatched`;
   - a decision without a pick, which saves none;
   - a check without the GUID of the match, or without files, which saves none;
   - a run match whose check saves a confirmation.

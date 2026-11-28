@@ -95,6 +95,8 @@ Autorefresh SHALL save a confirmation of a movie, the GUID of its match and its 
 - **GIVEN** a mismatched movie whose path names `{imdb-tt2326834}`, which neither Plex nor TMDB knows
 - **WHEN** the user refreshes it, and the decision has no pick
 - **THEN** autorefresh saves no confirmation, and the movie keeps `mismatched`
+- **WHEN** the user then applies a candidate in the Fix match dialog, and a check reads its GUID
+- **THEN** autorefresh saves a confirmation, and the movie no longer has `mismatched`
 
 #### Scenario: Fixed movie stays fixed
 

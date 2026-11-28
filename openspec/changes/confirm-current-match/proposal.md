@@ -18,7 +18,7 @@ Live probes on the user's server showed the following:
 - **Its effect.** A matched movie whose GUID and path IDs equal its confirmation is not `mismatched`, even when no compared source agrees. Library reads, the checks, and the live Plex view of the dashboard follow this rule. A change of the match or of the path IDs voids the confirmation. A confirmed movie whose only reason was `mismatched` moves to Fixed at the next check or read.
 - **API.** The live wrong match result of the API can be `confirmed`.
 - **Dashboard.** The item detail shows "Plex confirmed this match for the IDs in its paths" in place of the wrong match warning.
-- **Unchanged cases.** A movie whose path ID neither Plex nor TMDB knows keeps `mismatched`, because the fix match finds no pick.
+- **Unchanged cases.** A movie whose path ID neither Plex nor TMDB knows keeps `mismatched` after Refresh now, because the fix match finds no pick. A hand Fix match confirms it.
 
 ## Non-goals
 
@@ -27,9 +27,9 @@ Live probes on the user's server showed the following:
 - No rewrite of the path IDs, and no change to how the IDs are compared.
 - No new configuration key and no new route.
 
-## Decision for the maintainer
+## Hand Fix matches
 
-The plan also confirms a hand Fix match, so a user can clear a false flag by applying the current match in the Fix match dialog. If you do not want hand matches to confirm, only the checks after automatic matches and Refresh now would save one.
+A hand Fix match confirms the match that the user applies. The maintainer chose this. A movie whose path ID neither Plex nor TMDB knows keeps `mismatched` after Refresh now, until the user applies a match in the Fix match dialog. The user can also clear a false flag by applying the current match there.
 
 ## Capabilities
 
