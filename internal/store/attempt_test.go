@@ -268,7 +268,7 @@ func TestRollbackOfWriteAttempts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The rollback SQL of the README, newest schema first.
+	// The rollback SQL of each schema, newest first.
 	if _, err := s.db.Exec(`BEGIN IMMEDIATE;
 		DROP TABLE match_confirmation;
 		DELETE FROM schema_migration WHERE version = 20;
