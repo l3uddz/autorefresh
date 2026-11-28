@@ -68,7 +68,7 @@ export function useBulkAction(onDone: (submitted: Selection) => void) {
       submitted.action === 'refresh'
         ? {
             title: `Refresh ${items}?`,
-            description: `Autorefresh refreshes ${items} in the background, one at a time with the configured refresh delay, as Refresh now does. An unmatched or mismatched movie can get a new match.${order} Progress shows on the Status page.`,
+            description: `Autorefresh refreshes ${items} in the background, one at a time with the configured refresh delay, as Refresh now does. An unmatched item or a mismatched movie can get a new match.${order} Progress shows on the Status page.`,
             actionLabel: `Refresh ${items}`,
             actionVariant: 'primary',
           }

@@ -142,6 +142,7 @@ export function runCounts(run: RunRecord): RunCount[] {
     return [
       { name: 'Selected', value: run.selected },
       { name: 'Refreshes sent', value: run.refreshed, shows: sentAs('refresh') },
+      { name: 'Matches sent', value: run.matched },
       { name: 'Failed', value: run.failed, shows: failed },
       { name: 'Skipped', value: run.skipped, shows: inGroup('skipped') },
     ];

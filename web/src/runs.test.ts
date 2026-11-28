@@ -138,8 +138,8 @@ describe('run groups', () => {
     expect(values(run)).toEqual([
       ['Read', 40, false], ['Refreshes sent', 2, true], ['Matches sent', 1, true], ['Failed', 1, true], ['Fixed', 3, true], ['Due', 5, false],
     ]);
-    expect(values(record({ kind: 'bulk-refresh', selected: 4, refreshed: 3, failed: 1, skipped: 1 }))).toEqual([
-      ['Selected', 4, false], ['Refreshes sent', 3, true], ['Failed', 1, true], ['Skipped', 1, true],
+    expect(values(record({ kind: 'bulk-refresh', selected: 4, refreshed: 3, matched: 2, failed: 1, skipped: 1 }))).toEqual([
+      ['Selected', 4, false], ['Refreshes sent', 3, true], ['Matches sent', 2, false], ['Failed', 1, true], ['Skipped', 1, true],
     ]);
   });
 
