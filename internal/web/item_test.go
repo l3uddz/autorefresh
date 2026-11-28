@@ -632,30 +632,51 @@ func TestItemLiveErrors(t *testing.T) {
 	}
 }
 
-func TestItemLiveTimesOut(t *testing.T) {
+// TestItemLiveUsesServerTimeout checks that the live view sets no deadline
+// of its own, so the timeout of the server in the Plex client bounds it.
+func TestItemLiveUsesServerTimeout(t *testing.T) {
 	st := openStore(t)
 	readLibrary(t, st, "Home", "1", testNow, movie("101", "Alien", store.NoSummary, time.Time{}))
+	var deadline bool
 	s := liveServer(st, func(ctx context.Context, _ string) (plex.Details, error) {
-		select {
-		case <-ctx.Done():
-			return plex.Details{}, ctx.Err()
-		case <-time.After(2 * time.Second):
-			return plex.Details{}, errors.New("the context did not end")
-		}
+		_, deadline = ctx.Deadline()
+		return plex.Details{Summary: "In space."}, nil
 	})
-	s.liveTimeout = 50 * time.Millisecond
 
-	start := time.Now()
-	rec := serve(s, httptest.NewRequest(http.MethodGet, "/api/item/live?srv=0&key=101", nil))
-	assertJSONError(t, rec, http.StatusBadGateway, "Plex unavailable")
-	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Errorf("answer took %v, want about 50ms", elapsed)
+	var got map[string]any
+	getJSON(t, s, "/api/item/live?srv=0&key=101", &got)
+	if deadline {
+		t.Error("ItemDetails got a deadline, want the timeout of the Plex client")
+	}
+	if got["summary"] != "In space." {
+		t.Errorf("summary = %v, want In space.", got["summary"])
 	}
 }
 
 func candidateServer(t *testing.T, series func(context.Context, string) (plex.Series, error)) *Server {
 	t.Helper()
 	return newServerWith(openStore(t), 0, []PlexServer{{Name: "Home", Plex: &fakePlex{series: series}}})
+}
+
+// The request to the metadata provider ends at candidateTimeout.
+func TestItemCandidateTimesOut(t *testing.T) {
+	s := candidateServer(t, func(ctx context.Context, _ string) (plex.Series, error) {
+		select {
+		case <-ctx.Done():
+			return plex.Series{}, ctx.Err()
+		case <-time.After(2 * time.Second):
+			return plex.Series{}, errors.New("the context did not end")
+		}
+	})
+	s.candidateTimeout = 50 * time.Millisecond
+
+	query := url.Values{"srv": {"0"}, "guid": {"plex://show/000000000000000000000001"}}
+	start := time.Now()
+	rec := serve(s, httptest.NewRequest(http.MethodGet, "/api/candidate?"+query.Encode(), nil))
+	assertJSONError(t, rec, http.StatusBadGateway, "Plex metadata provider unavailable")
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("answer took %v, want about 50ms", elapsed)
+	}
 }
 
 func TestItemCandidate(t *testing.T) {

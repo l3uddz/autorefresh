@@ -173,7 +173,7 @@ Each entry under `plex` configures one Plex server:
 | `url` | yes | none | `http` or `https` server URL (path allowed, no userinfo, query, or fragment) |
 | `token` | yes | none | Plex server token (use `https` outside a trusted network) |
 | `libraries` | no | all supported | Optional list of library titles to include |
-| `timeout` | no | `30s` | Timeout for each request to this server |
+| `timeout` | no | `30s` | Timeout for each request to this server, also for the live details of an item on the dashboard |
 
 Valid values for `ignore-reasons`: `unmatched`, `no-summary`, `no-poster`, `no-art`, `episode-no-summary`, `episode-unmatched`, and `mismatched`.
 
