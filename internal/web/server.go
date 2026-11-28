@@ -46,6 +46,8 @@ type Store interface {
 type PlexServer struct {
 	Name string
 	Plex Plex
+	// Timeout is the limit of each request of Plex to the server.
+	Timeout time.Duration
 }
 
 // Options configures a Server.
@@ -79,6 +81,10 @@ type Options struct {
 // Schedule gives the next time of a schedule after t.
 type Schedule interface{ Next(t time.Time) time.Time }
 
+// responseWriteTimeout bounds the answer of a request, unless its route
+// extends the write deadline.
+const responseWriteTimeout = time.Minute
+
 // Server is the HTTP server of the dashboard.
 type Server struct {
 	jobs    Jobs
@@ -98,10 +104,10 @@ type Server struct {
 	credentials []string
 	// cacheRefresh is the schedule of full library reads, or nil.
 	cacheRefresh Schedule
-	// liveTimeout bounds the Plex request of GET /api/item/live, and the
-	// request to the metadata provider of GET /api/candidate.
-	liveTimeout   time.Duration
-	actionTimeout time.Duration
+	// candidateTimeout bounds the request to the metadata provider of
+	// GET /api/candidate.
+	candidateTimeout time.Duration
+	actionTimeout    time.Duration
 
 	// idMu guards identities, the cached machine identifier of each server
 	// ("": not read yet), and in-flight identity lookups.
@@ -162,33 +168,33 @@ func New(opts Options) *Server {
 		srvIndex[ps.Name] = i
 	}
 	s := &Server{
-		mux:           http.NewServeMux(),
-		jobs:          opts.Jobs,
-		actions:       opts.Actions,
-		status:        status,
-		servers:       opts.Servers,
-		srvIndex:      srvIndex,
-		store:         opts.Store,
-		rules:         opts.Rules,
-		now:           time.Now,
-		secrets:       opts.Secrets,
-		credentials:   opts.Credentials,
-		cacheRefresh:  opts.CacheRefresh,
-		liveTimeout:   defaultLiveTimeout,
-		actionTimeout: defaultActionTimeout,
-		identities:    make([]string, len(opts.Servers)),
-		identityTried: make([]time.Time, len(opts.Servers)),
-		identityCalls: make([]*identityCall, len(opts.Servers)),
-		imageCalls:    map[imageKey]*imageCall{},
-		imageSem:      make(chan struct{}, defaultMaxImageFetches),
-		sseCtx:        sseCtx,
-		cancelSSE:     cancelSSE,
-		maxSSEStreams: defaultMaxSSEStreams,
-		writeTimeout:  defaultWriteTimeout,
-		keepalive:     defaultKeepalive,
-		baseCtx:       baseCtx,
-		cancelBase:    cancelBase,
-		forceWait:     defaultForceWait,
+		mux:              http.NewServeMux(),
+		jobs:             opts.Jobs,
+		actions:          opts.Actions,
+		status:           status,
+		servers:          opts.Servers,
+		srvIndex:         srvIndex,
+		store:            opts.Store,
+		rules:            opts.Rules,
+		now:              time.Now,
+		secrets:          opts.Secrets,
+		credentials:      opts.Credentials,
+		cacheRefresh:     opts.CacheRefresh,
+		candidateTimeout: defaultCandidateTimeout,
+		actionTimeout:    defaultActionTimeout,
+		identities:       make([]string, len(opts.Servers)),
+		identityTried:    make([]time.Time, len(opts.Servers)),
+		identityCalls:    make([]*identityCall, len(opts.Servers)),
+		imageCalls:       map[imageKey]*imageCall{},
+		imageSem:         make(chan struct{}, defaultMaxImageFetches),
+		sseCtx:           sseCtx,
+		cancelSSE:        cancelSSE,
+		maxSSEStreams:    defaultMaxSSEStreams,
+		writeTimeout:     defaultWriteTimeout,
+		keepalive:        defaultKeepalive,
+		baseCtx:          baseCtx,
+		cancelBase:       cancelBase,
+		forceWait:        defaultForceWait,
 	}
 	s.mux.HandleFunc("GET /{$}", serveDashboard)
 	s.mux.HandleFunc("GET /assets/", serveDashboard)
@@ -229,7 +235,7 @@ func New(opts Options) *Server {
 		ErrorLog:          stdlog.New(serverErrorWriter{s}, "", 0),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      time.Minute,
+		WriteTimeout:      responseWriteTimeout,
 		IdleTimeout:       2 * time.Minute,
 		BaseContext:       func(net.Listener) context.Context { return baseCtx },
 	}
