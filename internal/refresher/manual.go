@@ -405,8 +405,9 @@ func (r *Refresher) settleMatch(ctx context.Context, item manualItem, run *serve
 				Msg("Skipped follow-up refresh")
 			return res, nil
 		}
-		gone := errors.Is(err, plex.ErrNotFound)
-		res.RefreshFailed = res.Refreshed && !gone && !errors.Is(err, ErrStore)
+		// A 404 whose record failed leaves the row, so it still gets a hold.
+		gone := errors.Is(err, plex.ErrNotFound) && !errors.Is(err, ErrStore)
+		res.RefreshFailed = res.Refreshed && !gone && refresh.Outcome != store.AttemptAccepted
 		if end, stop := r.settleFailed(ctx, item, "refresh", err); end || gone {
 			if item.cached && !gone {
 				stop = errors.Join(stop, r.addHold(ctx, item))
@@ -572,7 +573,9 @@ func (r *Refresher) sendManual(ctx context.Context, srv Server, it store.Item, c
 			return it, wroteMerge, err
 		})
 	} else if _, recordErr := r.store.RecordManual(m); recordErr != nil {
-		err = fmt.Errorf("%w: %w", ErrStore, recordErr)
+		// The error keeps the answer of Plex, so a caller can still tell a
+		// failed request.
+		err = errors.Join(fmt.Errorf("%w: %w", ErrStore, recordErr), err)
 	}
 	if errors.Is(err, ErrStore) {
 		return res, false, err

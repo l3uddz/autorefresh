@@ -87,6 +87,39 @@ func TestJobsBulkUnavailableFollowUpEndsTheJob(t *testing.T) {
 	}
 }
 
+// failRefreshRecord fails the record of each manual refresh.
+type failRefreshRecord struct{ Store }
+
+func (s failRefreshRecord) RecordManual(m store.ManualRecord) (bool, error) {
+	if m.Request.Action == store.ActionRefresh {
+		return false, errRun
+	}
+	return s.Store.RecordManual(m)
+}
+
+// A follow-up refresh that Plex rejected counts as a failure also when its
+// record fails, and the store failure ends the job.
+func TestJobsBulkCountsRejectedRefreshWhoseRecordFailed(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	fp.refreshErrs["101"] = errors.New("internal server error")
+	f.r.store = failRefreshRecord{Store: f.store}
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+
+	id, err := jobs.BulkRefresh(testServer, []string{"101"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs.wg.Wait()
+	items, err := f.store.RunItems(t.Context(), id)
+	if err != nil || len(items) != 1 || items[0].Outcome != store.ItemAccepted {
+		t.Fatalf("results = %+v, %v", items, err)
+	}
+	if run := f.onlyRun(); run.Status != store.RunFailed || run.Refreshed != 1 || run.Failed != 1 {
+		t.Errorf("run = %+v, want failed with 1 refresh and 1 failure", run)
+	}
+}
+
 // An item that Plex no longer has when the fix match search reads it gets
 // the plain refresh, which records it gone, and the job goes on with the
 // next item.
