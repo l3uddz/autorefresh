@@ -94,6 +94,22 @@ func TestHandMatchToCurrentMatchConfirms(t *testing.T) {
 	}
 }
 
+// A hand match whose check finds no source to compare, because Plex lists
+// no ID of the sources in the path, confirms the match and clears the stored
+// mismatched reason, which the check would otherwise keep.
+func TestHandMatchConfirmsUndecidedMovie(t *testing.T) {
+	f, _ := mismatchFixture(t, nil, checkAnswer{item: movie("101", "{tmdb-100}", "imdb://tt1")})
+
+	if err := f.r.ApplyMatch(t.Context(), testServer, "101", rightMatch); err != nil {
+		t.Fatal(err)
+	}
+
+	wantConfirmation(t, f.confirmation("101"), rightMatch.GUID, "tmdb-100")
+	if _, found := f.row(testServer, "1", "101"); found {
+		t.Error("confirmed movie still in the cache")
+	}
+}
+
 // A check after a match saves no confirmation when it reads another GUID
 // than the match, or a movie without files or without path IDs.
 func TestCheckWithoutMatchGUIDOrFilesSavesNone(t *testing.T) {
@@ -296,7 +312,8 @@ func TestConfirmedMatch(t *testing.T) {
 		{"other ids", mismatched, "plex://movie/1", store.Confirmation{GUID: "plex://movie/1", IDs: []string{"tmdb-100"}}, WrongMatchMismatched},
 		{"no confirmation", mismatched, "plex://movie/1", store.Confirmation{}, WrongMatchMismatched},
 		{"agrees stays", WrongMatch{Result: WrongMatchAgrees}, "plex://movie/1", c, WrongMatchAgrees},
-		{"undecided stays", WrongMatch{Result: WrongMatchUndecided}, "plex://movie/1", c, WrongMatchUndecided},
+		{"undecided confirmed", WrongMatch{Result: WrongMatchUndecided}, "plex://movie/1", c, WrongMatchConfirmed},
+		{"undecided without confirmation stays", WrongMatch{Result: WrongMatchUndecided}, "plex://movie/1", store.Confirmation{}, WrongMatchUndecided},
 	} {
 		if got := ConfirmedMatch(tc.wm, tc.guid, files, tc.c).Result; got != tc.want {
 			t.Errorf("%s: result = %q, want %q", tc.name, got, tc.want)

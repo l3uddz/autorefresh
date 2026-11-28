@@ -71,10 +71,13 @@ func CompareMovieIDs(guid string, files, externalIDs []string) WrongMatch {
 	return wm
 }
 
-// ConfirmedMatch returns wm as confirmed when it is mismatched and c
-// confirms the match guid for the path IDs of files. Any other result stays.
+// ConfirmedMatch returns wm as confirmed when it is mismatched or
+// undecided and c confirms the match guid for the path IDs of files, so a
+// confirmed match also clears a stored mismatched reason that no source can
+// compare. Any other result stays.
 func ConfirmedMatch(wm WrongMatch, guid string, files []string, c store.Confirmation) WrongMatch {
-	if wm.Result == WrongMatchMismatched && c.Equal(guid, idTitles(parseIDs(files))) {
+	decides := wm.Result == WrongMatchMismatched || wm.Result == WrongMatchUndecided
+	if decides && c.Equal(guid, idTitles(parseIDs(files))) {
 		wm.Result = WrongMatchConfirmed
 	}
 	return wm

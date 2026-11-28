@@ -544,6 +544,12 @@ Each metadata read of a check of a movie SHALL ask for its external IDs with `in
 - **WHEN** a check reads the movie with that GUID, the same path IDs, and an IMDb ID that differs from the path
 - **THEN** autorefresh removes the row and records a completed event
 
+#### Scenario: A check that cannot compare honours a confirmation
+
+- **GIVEN** a cached movie whose only reason is `mismatched`, with a path that names `{tmdb-100}`
+- **WHEN** the user applies a candidate, and the check reads its GUID with only `imdb://tt1` among the external IDs
+- **THEN** autorefresh saves a confirmation of the candidate with `tmdb-100`, removes the row, and records a completed event
+
 ### Requirement: A check yields to another write
 
 A check SHALL save nothing, also for a 404, when a pruning ran since its metadata read began, or another write attempt for the item, outside the attempts of the action, was live at or after that start. Only an earlier refresh that Plex accepted before the action began SHALL NOT stop it. On a yield, the checks SHALL end, the item SHALL get a hold, and the action SHALL report the reasons as not current. A hold SHALL NOT stop a check, and a check SHALL NOT delete a hold.
