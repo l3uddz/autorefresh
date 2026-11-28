@@ -410,7 +410,7 @@ A running server entry SHALL show its run with `id`, `kind`, `source`, `status`,
 
 ### Requirement: Live Plex view route
 
-`GET /api/item/live?srv=&key=` SHALL ask Plex about a known item within 5 s and answer `{summary, guid, locations, files, path, externalIds}`, and for a show also `seasons` and `episodes`, and for a matched movie also `mismatch`. `locations`, `files`, and `externalIds` SHALL be `[]` when empty. A show without a cached path SHALL get its first location as `path`. Plex errors SHALL get fixed messages: `404` `not found in Plex`, `502` `Plex rejected the token`, or `502` `Plex unavailable`.
+`GET /api/item/live?srv=&key=` SHALL ask Plex about a known item within the `timeout` of the server and answer `{summary, guid, locations, files, path, externalIds}`, and for a show also `seasons` and `episodes`, and for a matched movie also `mismatch`. `locations`, `files`, and `externalIds` SHALL be `[]` when empty. A show without a cached path SHALL get its first location as `path`. Plex errors SHALL get fixed messages: `404` `not found in Plex`, `502` `Plex rejected the token`, or `502` `Plex unavailable`.
 
 #### Scenario: Unknown item
 
@@ -419,7 +419,7 @@ A running server entry SHALL show its run with `id`, `kind`, `source`, `status`,
 
 #### Scenario: Plex is slow
 
-- **WHEN** Plex does not answer within the live timeout
+- **WHEN** Plex does not answer within the `timeout` of the server
 - **THEN** the server answers `502` with `{"error":"Plex unavailable"}`
 
 #### Scenario: Plex error text

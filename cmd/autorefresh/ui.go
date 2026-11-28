@@ -43,7 +43,7 @@ func uiEnabled(cfg config.Config, opts options) bool {
 func newUIServer(cfg config.Config, rules store.DueRules, st *store.Store, status *web.Status, clients []*plex.Client, actions web.Actions, jobs web.Jobs) *web.Server {
 	servers := make([]web.PlexServer, len(clients))
 	for i, client := range clients {
-		servers[i] = web.PlexServer{Name: cfg.Plex[i].Name, Plex: client}
+		servers[i] = web.PlexServer{Name: cfg.Plex[i].Name, Plex: client, Timeout: cfg.Plex[i].RequestTimeout()}
 	}
 	credentials := uiCredentials(cfg)
 	return web.New(web.Options{

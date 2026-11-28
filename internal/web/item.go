@@ -15,8 +15,13 @@ import (
 	"github.com/l3uddz/autorefresh/internal/store"
 )
 
-// defaultLiveTimeout bounds the Plex request of GET /api/item/live.
-const defaultLiveTimeout = 5 * time.Second
+// defaultCandidateTimeout bounds the request to the metadata provider of
+// GET /api/candidate.
+const defaultCandidateTimeout = 5 * time.Second
+
+// liveWriteMargin is the time that GET /api/item/live keeps to answer after
+// a Plex request that takes the whole timeout of the server.
+const liveWriteMargin = 10 * time.Second
 
 type itemDetailJSON struct {
 	Item     itemJSON    `json:"item"`
@@ -280,7 +285,8 @@ func (s *Server) toCandidateJSON(c store.MatchCandidate) candidateJSON {
 }
 
 // serveItemLive answers GET /api/item/live with what Plex tells about a
-// known item now.
+// known item now. The Plex client bounds its request with the timeout of the
+// server, because a first read of an item can be slow while Plex is busy.
 func (s *Server) serveItemLive(w http.ResponseWriter, r *http.Request) {
 	v, err := queryParams(r)
 	if err != nil {
@@ -291,9 +297,10 @@ func (s *Server) serveItemLive(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), s.liveTimeout)
-	d, err := s.servers[srv].Plex.ItemDetails(ctx, it.RatingKey)
-	cancel()
+	if d := s.servers[srv].Timeout + liveWriteMargin; d > responseWriteTimeout {
+		extendWriteDeadline(w, d)
+	}
+	d, err := s.servers[srv].Plex.ItemDetails(r.Context(), it.RatingKey)
 	if err != nil {
 		s.writePlexError(w, r, err)
 		return
@@ -366,7 +373,7 @@ func (s *Server) serveCandidate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), s.liveTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), s.candidateTimeout)
 	series, err := s.servers[srv].Plex.ProviderSeries(ctx, v.Get("guid"))
 	cancel()
 	switch {
