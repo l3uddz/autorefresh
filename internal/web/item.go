@@ -20,8 +20,10 @@ import (
 const defaultCandidateTimeout = 5 * time.Second
 
 // liveWriteMargin is the time that GET /api/item/live keeps to answer after
-// a Plex request that takes the whole timeout of the server.
-const liveWriteMargin = 10 * time.Second
+// a Plex request that takes the whole timeout of the server: the store
+// reads and the path save after it can each wait up to 30 s for a lock that
+// another process holds.
+const liveWriteMargin = 45 * time.Second
 
 type itemDetailJSON struct {
 	Item     itemJSON    `json:"item"`
