@@ -270,6 +270,12 @@ func TestRollbackOfWriteAttempts(t *testing.T) {
 	}
 	// The rollback SQL of the README, newest schema first.
 	if _, err := s.db.Exec(`BEGIN IMMEDIATE;
+		DROP TABLE match_confirmation;
+		DELETE FROM schema_migration WHERE version = 20;
+		COMMIT;`); err != nil {
+		t.Fatalf("rollback of schema 20: %v", err)
+	}
+	if _, err := s.db.Exec(`BEGIN IMMEDIATE;
 		ALTER TABLE event DROP COLUMN merged_key;
 		DELETE FROM schema_migration WHERE version = 19;
 		COMMIT;`); err != nil {
@@ -294,6 +300,9 @@ func TestRollbackOfWriteAttempts(t *testing.T) {
 	var merged int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('event') WHERE name = 'merged_key'`).Scan(&merged); err != nil || merged != 1 {
 		t.Errorf("merged_key columns = %d, %v, want the column again", merged, err)
+	}
+	if n := countRows(t, s, "match_confirmation"); n != 0 {
+		t.Errorf("confirmation rows = %d, want the table again", n)
 	}
 }
 

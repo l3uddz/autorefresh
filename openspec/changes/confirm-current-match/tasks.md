@@ -4,8 +4,8 @@
 
 Commit: `feat(store): keep confirmations of movie matches`
 
-- [ ] 1.1 Add migration 20 with the table `match_confirmation` of the design, and `SaveConfirmation`, `Confirmations`, and `Confirmation` with the type `store.Confirmation` (GUID and sorted path IDs).
-- [ ] 1.2 Add store tests: an upsert that replaces the older row, the rows of one section, a row that outlives the deletion of its item row, a row that goes with its library, and the migration on an older database.
+- [x] 1.1 Add migration 20 with the table `match_confirmation` of the design, and `SaveConfirmation`, `Confirmations`, and `Confirmation` with the type `store.Confirmation` (GUID and sorted path IDs).
+- [x] 1.2 Add store tests: an upsert that replaces the older row, the rows of one section, a row that outlives the deletion of its item row, a row that goes with its library, and the migration on an older database.
 
 ## 2. Refresher: save and honour a confirmation
 

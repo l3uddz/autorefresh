@@ -611,12 +611,17 @@ func TestMethodsReportDatabaseFailure(t *testing.T) {
 			_, err := s.FinishRun(1, RunStart{Server: srv, StartedAt: base}, RunResult{FinishedAt: base, Status: RunFinished})
 			return err
 		},
-		"KnownItem":     func() error { _, _, _, err := s.KnownItem(srv, "101"); return err },
-		"KnownItems":    func() error { _, err := s.KnownItems(context.Background(), srv, []string{"101"}); return err },
-		"SetStopped":    func() error { _, err := s.SetStopped(context.Background(), srv, "101", base, true); return err },
-		"RecordManual":  func() error { return manualErr(s.RecordManual(ManualRecord{Request: Request{Source: SourceManual}})) },
-		"ApplyCheck":    func() error { _, err := s.ApplyCheck(srv, item("101", NoSummary), base, 0, Observation{}); return err },
-		"LibraryInfo":   func() error { _, _, err := s.LibraryInfo(srv, sec); return err },
+		"KnownItem":    func() error { _, _, _, err := s.KnownItem(srv, "101"); return err },
+		"KnownItems":   func() error { _, err := s.KnownItems(context.Background(), srv, []string{"101"}); return err },
+		"SetStopped":   func() error { _, err := s.SetStopped(context.Background(), srv, "101", base, true); return err },
+		"RecordManual": func() error { return manualErr(s.RecordManual(ManualRecord{Request: Request{Source: SourceManual}})) },
+		"ApplyCheck":   func() error { _, err := s.ApplyCheck(srv, item("101", NoSummary), base, 0, Observation{}); return err },
+		"LibraryInfo":  func() error { _, _, err := s.LibraryInfo(srv, sec); return err },
+		"SaveConfirmation": func() error {
+			return s.SaveConfirmation(context.Background(), srv, sec, "101", Confirmation{GUID: "plex://movie/1"}, base)
+		},
+		"Confirmations": func() error { _, err := s.Confirmations(context.Background(), srv, sec); return err },
+		"Confirmation":  func() error { _, err := s.Confirmation(context.Background(), srv, "101"); return err },
 		"FinishJob":     func() error { _, err := s.FinishJob(1, RunStart{}, RunResult{}, nil); return err },
 		"RunItems":      func() error { _, err := s.RunItems(context.Background(), 1); return err },
 		"RunDetail":     func() error { _, _, err := s.RunDetail(context.Background(), 1); return err },
