@@ -91,7 +91,7 @@ func TestJobsBulkUnavailableFollowUpEndsTheJob(t *testing.T) {
 type failRefreshRecord struct{ Store }
 
 func (s failRefreshRecord) RecordManual(m store.ManualRecord) (bool, error) {
-	if m.Request.Action == store.ActionRefresh {
+	if m.Action == store.ActionRefresh {
 		return false, errRun
 	}
 	return s.Store.RecordManual(m)
@@ -141,6 +141,9 @@ func TestJobsBulkGoneDuringSearchContinues(t *testing.T) {
 		t.Fatalf("results = %+v, %v", items, err)
 	}
 	wantCalls(t, sends(fp.calls), "Refresh 101", "Refresh 102")
+	if !slices.Contains(fp.calls, "ItemWithPaths 101") {
+		t.Errorf("calls = %v, want the read of the fix match search of 101", fp.calls)
+	}
 }
 
 // The end of the job during the fix match search of an item sends nothing,
