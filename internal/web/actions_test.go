@@ -96,12 +96,12 @@ type pendingManualRecord struct {
 	entered, release, recorded chan struct{}
 }
 
-func (s pendingManualRecord) RecordManual(m store.ManualRecord) (bool, error) {
+func (s pendingManualRecord) RecordManual(m store.ManualRecord) (store.Item, bool, error) {
 	close(s.entered)
 	<-s.release
-	wroteMerge, err := s.Store.RecordManual(m)
+	removed, wroteMerge, err := s.Store.RecordManual(m)
 	close(s.recorded)
-	return wroteMerge, err
+	return removed, wroteMerge, err
 }
 
 func TestForcedHTTPStopPreservesInFlightManualRecording(t *testing.T) {
@@ -487,4 +487,4 @@ func TestRefreshAnswersWithoutDetailWhenTheReadFails(t *testing.T) {
 }
 
 // manualErr returns the error of RecordManual.
-func manualErr(_ bool, err error) error { return err }
+func manualErr(_ store.Item, _ bool, err error) error { return err }

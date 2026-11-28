@@ -373,13 +373,23 @@ Run now and bulk refresh SHALL run as background jobs. The action SHALL answer w
 
 ### Requirement: Bulk refresh
 
-Bulk refresh SHALL refresh the selected items of one server in a background job with its own run record of the kind bulk refresh and the source manual. It SHALL send a plain refresh for each item in the order of the selection, record each request with the source manual, and wait `refresh-delay` between requests. It SHALL run no fix match and no check, and SHALL also refresh an item whose only reasons are ignored.
+Bulk refresh SHALL refresh the selected items of one server in a background job with its own run record of the kind bulk refresh and the source manual. It SHALL handle each item in the order of the selection as Refresh now does, with the same code: the automatic fix match decision of an item that Refresh now matches, the match of a pick with its follow-up refresh and checks, or else a refresh with its checks. It SHALL record each request and decision as Refresh now does, count an item that its checks or a merge complete as completed for the bulk run, and wait `refresh-delay` after an item that sent a request before the next cached item. It SHALL also refresh an item whose only reasons are ignored. Because the job holds the run lock for its whole length, a long bulk refresh SHALL refuse Run now and skip scheduled starts until it ends.
 
 #### Scenario: Ignored reason
 
 - **GIVEN** `no-summary` is in `ignore-reasons`
 - **WHEN** the user bulk refreshes an item whose only reason is a missing summary
 - **THEN** Plex gets the refresh and the item result is `accepted`
+
+#### Scenario: Unmatched movie
+
+- **WHEN** the user bulk refreshes an unmatched movie whose path ID search picks one candidate
+- **THEN** Plex gets the match and a follow-up refresh, the checks read the item, and the item result is `accepted`
+
+#### Scenario: Canceled during the search
+
+- **WHEN** the job ends during the fix match search of an item
+- **THEN** Plex gets no request for it and the item keeps `not-reached`
 
 #### Scenario: Pacing
 
@@ -388,7 +398,7 @@ Bulk refresh SHALL refresh the selected items of one server in a background job 
 
 ### Requirement: Bulk refresh checks each item again
 
-Before each request, a bulk refresh SHALL wait for the item lock and read the item again. It SHALL skip the item without a request when it is no longer cached or was never cached, when it is stopped, or when its attempt count changed since the job started.
+Before it handles each item that was cached when the job started, a bulk refresh SHALL wait for the item lock and read the item again. It SHALL skip the item without a request when it is no longer cached or was never cached, when it is stopped, or when its attempt count changed since the job started. It SHALL hold the item lock until the follow-up of the item ends, so the match of the item does not make its own follow-up refresh a change.
 
 #### Scenario: Item refreshed by hand during the job
 
@@ -402,16 +412,21 @@ Before each request, a bulk refresh SHALL wait for the item lock and read the it
 
 ### Requirement: Result of each bulk item
 
-A bulk refresh SHALL store one result for each selected item: `accepted`, `failed` with the error, `gone`, `stopped`, `changed`, `not-cached`, or `not-reached`. A 404 answer or another failed request SHALL not end the job. An unavailable server, a store failure, or the end of the job SHALL end it, and the items that it did not reach SHALL keep `not-reached`.
+A bulk refresh SHALL store one result for each selected item: `accepted`, `failed` with the error, `gone`, `stopped`, `changed`, `not-cached`, or `not-reached`. The result SHALL be the answer to the first request of the item, the match or the refresh. A 404 answer or another failed request SHALL not end the job. An unavailable server, a store failure, or the end of the job SHALL end it, also in the follow-up of a request that Plex accepted, and the items that it did not reach SHALL keep `not-reached`.
 
 #### Scenario: Server unavailable
 
-- **WHEN** a request of the job finds the server unavailable
+- **WHEN** the first request of an item finds the server unavailable
 - **THEN** that item is `failed`, the job ends as failed, and the later items are `not-reached`
+
+#### Scenario: Server unavailable after an accepted match
+
+- **WHEN** Plex accepts the match of an item and its follow-up refresh finds the server unavailable
+- **THEN** that item is `accepted`, the run counts the failed refresh, the job ends as failed, and the later items are `not-reached`
 
 #### Scenario: Recording fails
 
-- **WHEN** the store cannot record a request that Plex answered
+- **WHEN** the store cannot record the first request of an item that Plex answered
 - **THEN** that item is `failed` with the error `recording failed` and the job ends as failed
 
 ### Requirement: Cancel a job

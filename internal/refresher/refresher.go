@@ -41,7 +41,7 @@ type Store interface {
 	Observe(server string, chain []int64, at time.Time) (store.Observation, error)
 	AddHold(ctx context.Context, server, key string) error
 	LibraryInfo(string, string) (store.LibraryInfo, bool, error)
-	RecordManual(store.ManualRecord) (bool, error)
+	RecordManual(store.ManualRecord) (store.Item, bool, error)
 	KnownItem(server, ratingKey string) (store.Item, bool, bool, error)
 	KnownItems(ctx context.Context, server string, keys []string) (map[string]store.KnownResult, error)
 	ReadStart(server, section string) (store.ReadState, error)

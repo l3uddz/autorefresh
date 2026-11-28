@@ -915,4 +915,4 @@ func TestPruneSectionsClearsDanglingMatchEventPointer(t *testing.T) {
 func goneErr(_ Item, _ bool, err error) error { return err }
 
 // manualErr returns the error of RecordManual.
-func manualErr(_ bool, err error) error { return err }
+func manualErr(_ Item, _ bool, err error) error { return err }

@@ -83,7 +83,7 @@ type recordingBarrier struct {
 	release chan struct{}
 }
 
-func (s recordingBarrier) RecordManual(m store.ManualRecord) (bool, error) {
+func (s recordingBarrier) RecordManual(m store.ManualRecord) (store.Item, bool, error) {
 	close(s.entered)
 	<-s.release
 	return s.Store.RecordManual(m)

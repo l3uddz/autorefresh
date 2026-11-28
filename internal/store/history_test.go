@@ -514,7 +514,7 @@ func TestManualStoreLifecycle(t *testing.T) {
 		t.Fatalf("resume = %v, %v", changed, err)
 	}
 	request := Request{Server: srv, RatingKey: "a", At: base, Source: SourceManual, Action: ActionRefresh, Accepted: true}
-	if _, err := s.RecordManual(ManualRecord{Request: request, Snapshot: it, Cached: true}); err != nil {
+	if _, _, err := s.RecordManual(ManualRecord{Request: request, Snapshot: it, Cached: true}); err != nil {
 		t.Fatal(err)
 	}
 	row, cached, found, err := s.KnownItem(srv, "a")
@@ -564,7 +564,7 @@ func TestRecordManualUsesAdmissionSnapshotAcrossRowChanges(t *testing.T) {
 				apply(t, s, Read{Items: []Item{complete}, DryRun: true})
 			}
 			req := Request{Server: srv, RatingKey: "1", At: base, Source: SourceManual, Action: ActionRefresh, Accepted: !tc.gone}
-			if _, err := s.RecordManual(ManualRecord{Request: req, Snapshot: snapshot, Cached: tc.cached, Gone: tc.gone}); err != nil {
+			if _, _, err := s.RecordManual(ManualRecord{Request: req, Snapshot: snapshot, Cached: tc.cached, Gone: tc.gone}); err != nil {
 				t.Fatal(err)
 			}
 			row, cached, found, err := s.KnownItem(srv, "1")

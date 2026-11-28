@@ -39,11 +39,10 @@ var mergeRecorders = map[string]func(s *Store, at time.Time, runID int64) (Item,
 		return s.ApplyCheckGone(srv, "a", at, SourceManual, runID, Observation{}, "900")
 	},
 	"manual": func(s *Store, at time.Time, _ int64) (Item, bool, error) {
-		wrote, err := s.RecordManual(ManualRecord{
+		return s.RecordManual(ManualRecord{
 			Request:  Request{Server: srv, RatingKey: "a", At: at, Source: SourceManual, Action: ActionRefresh},
 			Snapshot: item("a", NoSummary), Cached: true, Gone: true, Merged: "900",
 		})
-		return Item{RatingKey: "a"}, wrote, err
 	},
 }
 
@@ -111,7 +110,7 @@ func TestManualMergeAfterTheRowLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := countRows(t, s, "event")
-	wroteMerge, err := s.RecordManual(ManualRecord{
+	_, wroteMerge, err := s.RecordManual(ManualRecord{
 		Request:  Request{Server: srv, RatingKey: "a", At: base, Source: SourceManual, Action: ActionRefresh},
 		Snapshot: item("a", NoSummary), Cached: true, Gone: true, Merged: "900",
 	})
@@ -133,7 +132,7 @@ func TestManualMergeNeedsAGoneCachedItem(t *testing.T) {
 			matchedItem(t, s)
 			m.Request = Request{Server: srv, RatingKey: "a", At: base, Source: SourceManual, Action: ActionRefresh}
 			m.Snapshot, m.Merged = item("a", NoSummary), "900"
-			if _, err := s.RecordManual(m); err == nil {
+			if _, _, err := s.RecordManual(m); err == nil {
 				t.Fatal("no error")
 			}
 			if _, ok := rows(t, s)["a"]; !ok {

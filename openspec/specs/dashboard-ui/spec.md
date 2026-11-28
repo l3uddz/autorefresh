@@ -419,7 +419,7 @@ Bulk Stop trying SHALL ask for a confirmation that names the number of items and
 
 ### Requirement: Bulk refresh start
 
-Bulk Refresh SHALL ask for a confirmation that names the number of refresh requests, says that they run one at a time with the configured refresh delay, and, for several servers, that the servers take turns. After the first server accepts its job, a toast SHALL name the item count and, for several servers, the first server and the servers that follow, and SHALL point to the Status page.
+Bulk Refresh SHALL ask for a confirmation that names the number of items, says that they run one at a time with the configured refresh delay as Refresh now does, that an unmatched item or a mismatched movie can get a new match, and, for several servers, that the servers take turns. After the first server accepts its job, a toast SHALL name the item count and, for several servers, the first server and the servers that follow, and SHALL point to the Status page.
 
 #### Scenario: Two servers
 
@@ -872,7 +872,7 @@ The run details SHALL open in a drawer on a wide screen and replace the list on 
 
 ### Requirement: Run count filters
 
-A click on a run count that lists items, such as Refreshes sent, Matches sent, Failed, Fixed, or Skipped, SHALL show only the listed items that it counts. A second click on the same count SHALL show every item again. A count that lists no item SHALL not be clickable.
+A click on a run count that lists items, such as Refreshes sent, Matches sent, Failed, Fixed, or Skipped, SHALL show only the listed items that it counts. A second click on the same count SHALL show every item again. A count that lists no item SHALL not be clickable. The result of a bulk item has no request kind, so for a bulk refresh Matches sent and Fixed SHALL list no item, and for one that sent a match, Refreshes sent and Failed SHALL list none either.
 
 #### Scenario: Filter by failed
 

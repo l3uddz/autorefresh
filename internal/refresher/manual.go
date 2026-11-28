@@ -54,6 +54,20 @@ type manualItem struct {
 	server Server
 	row    store.Item
 	cached bool
+	// completed counts a completion that a check or a merge of the item
+	// finds outside a run: the bulk refresh of the item. nil counts none.
+	completed completer
+}
+
+// completer counts the row it of library as completed.
+type completer func(library string, it store.Item)
+
+// completer returns the completer of run, or else that of the item.
+func (item manualItem) completer(run *serverRun) completer {
+	if run != nil {
+		return run.complete
+	}
+	return item.completed
 }
 
 func (r *Refresher) admitItem(server, key string, needsCache bool) (manualItem, func(), error) {
@@ -99,43 +113,67 @@ type RefreshResult struct {
 	// Plex and saved it, or found that a run had completed or removed it,
 	// so the cached reasons are current.
 	Checked bool
+	// Matched and Refreshed are true when a match request and a refresh
+	// request went to Plex, also ones that failed.
+	Matched, Refreshed bool
+	// RefreshFailed is true when Plex answered the manual refresh that
+	// follows up a match with an error other than 404, also when its record
+	// failed.
+	RefreshFailed bool
+	// FollowUp is the error that ended the follow-up after Plex accepted the
+	// request: a store error (ErrStore), an unavailable server, or the end of
+	// ctx. The request stays accepted. Every error but the end of ctx is
+	// already logged.
+	FollowUp error
 }
 
-// RefreshItem handles the item now as a run handles a due item, and
-// records each step as a manual action. A cached item that
-// refreshSeeksMatch gets the automatic fix match decision, also before its
-// first refresh, and the decision is recorded. With a pick, RefreshItem
-// applies the match and follows it up as settleMatch does. Otherwise, also when the decision
-// failed, it requests a refresh and then checks a cached item as
-// followUpCheck does. It returns the error of the Plex request, a store
-// error (ErrStore), or the error of ctx. It logs a failed follow-up,
-// because Plex accepted the request.
+// RefreshItem admits the item and handles it with refreshNow.
 func (r *Refresher) RefreshItem(ctx context.Context, server, key string) (RefreshResult, error) {
 	item, done, err := r.admitItem(server, key, false)
 	if err != nil {
 		return RefreshResult{}, err
 	}
 	defer done()
+	return r.refreshNow(ctx, item)
+}
+
+// refreshNow handles the item, whose item lock the caller holds, now as a
+// run handles a due item, and records each step as a manual action: the
+// Refresh now of one item and of each item of a bulk refresh. A cached item
+// that refreshSeeksMatch gets the automatic fix match decision, also before
+// its first refresh, and the decision is recorded. With a pick, refreshNow
+// applies the match and follows it up as settleMatch does. Otherwise, also
+// when the decision failed, it requests a refresh and then checks a cached
+// item as followUpCheck does. It returns the error of the Plex request,
+// an error that wraps ErrNotSent when it sent no request, a store error
+// (ErrStore), or the error of ctx. A failed follow-up after Plex accepted
+// the request is RefreshResult.FollowUp.
+func (r *Refresher) refreshNow(ctx context.Context, item manualItem) (RefreshResult, error) {
 	fm, err := r.manualMatch(ctx, item)
 	if err != nil {
-		return RefreshResult{}, err
+		return RefreshResult{}, fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
 	if fm != nil {
-		checked, err := r.applyMatch(ctx, item, fm)
-		return RefreshResult{Match: target(fm), Checked: checked}, err
+		return r.applyMatch(ctx, item, fm)
 	}
-	refresh, _, err := r.sendManual(ctx, item.server, item.row, item.cached, nil, "")
-	if err != nil {
-		return RefreshResult{}, err
+	refresh, _, err := r.sendManual(ctx, item, nil, "")
+	res := RefreshResult{Refreshed: !errors.Is(err, ErrNotSent)}
+	if err != nil || !item.cached {
+		return res, err
 	}
-	if !item.cached {
-		return RefreshResult{}, nil
-	}
-	checked, err := r.followUpCheck(ctx, item, nil, followUp{chain: chainOf(refresh)})
-	if err != nil {
+	res.Checked, err = r.followUpCheck(ctx, item, nil, followUp{chain: chainOf(refresh)})
+	return r.followedUp(item, res, err), nil
+}
+
+// followedUp returns res with the error err of the follow-up of its
+// accepted request, and logs a store error, which settleFailed does not
+// log.
+func (r *Refresher) followedUp(item manualItem, res RefreshResult, err error) RefreshResult {
+	if errors.Is(err, ErrStore) {
 		r.logSettleFailure(item, "record", err)
 	}
-	return RefreshResult{Checked: checked}, nil
+	res.FollowUp = err
+	return res
 }
 
 // manualSearchTimeout bounds the fix match search of RefreshItem, so the
@@ -334,19 +372,17 @@ func (r *Refresher) ApplyMatch(ctx context.Context, server, ratingKey string, ca
 }
 
 // applyMatch sends the match fm of the admitted item as a manual request
-// and follows up a match that Plex accepted with settleMatch, whose checked
-// it returns. It returns the error of the request. It logs a failed
-// follow-up, because Plex accepted the match.
-func (r *Refresher) applyMatch(ctx context.Context, item manualItem, fm *fixMatch) (checked bool, err error) {
-	match, _, err := r.sendManual(ctx, item.server, item.row, item.cached, fm, "")
+// and follows up a match that Plex accepted with settleMatch. It returns
+// the error of the request, and a failed follow-up as
+// RefreshResult.FollowUp.
+func (r *Refresher) applyMatch(ctx context.Context, item manualItem, fm *fixMatch) (RefreshResult, error) {
+	match, _, err := r.sendManual(ctx, item, fm, "")
 	if err != nil {
-		return false, err
+		return RefreshResult{Match: target(fm), Matched: !errors.Is(err, ErrNotSent)}, err
 	}
-	checked, err = r.settleMatch(ctx, item, nil, match, fm.cand.GUID)
-	if err != nil {
-		r.logSettleFailure(item, "record", err)
-	}
-	return checked, nil
+	res, err := r.settleMatch(ctx, item, nil, match, fm.cand.GUID)
+	res.Match, res.Matched = target(fm), true
+	return r.followedUp(item, res, err), nil
 }
 
 // matchCheckDelays are the waits before each check after a match. Plex
@@ -364,34 +400,38 @@ var matchCheckDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Se
 // its row, the waits run out, or a failure ends it. It returns a store
 // error (ErrStore). It logs any other failure, because Plex accepted the
 // match and the next run reads the item again. An unavailable server or
-// the end of ctx (stopError) ends the follow-up; a run then also gets that
-// error, which ends the run of the server as a failed request does.
-// checked is the result of followUpCheck.
-func (r *Refresher) settleMatch(ctx context.Context, item manualItem, run *serverRun, match store.AttemptResult, guid string) (checked bool, err error) {
-	refresh, merged, err := r.followUpRefresh(ctx, item, run, match.ID, guid)
-	if merged {
+// the end of ctx (stopError) ends the follow-up and is returned, which
+// ends the run of the server as a failed request does. The result has
+// Checked, the result of followUpCheck, and tells whether the refresh went
+// to Plex and whether Plex answered it with an error other than 404.
+func (r *Refresher) settleMatch(ctx context.Context, item manualItem, run *serverRun, match store.AttemptResult, guid string) (RefreshResult, error) {
+	refresh, ans, err := r.followUpRefresh(ctx, item, run, match.ID, guid)
+	res := RefreshResult{Refreshed: !errors.Is(err, ErrNotSent) && !errors.Is(err, store.ErrHeld), RefreshFailed: ans.failed}
+	if ans.merged {
 		// The store holds the final state of the item: Plex merged it into
 		// the item that already had the match.
-		return true, nil
+		res.Checked = true
+		return res, nil
 	}
 	if err != nil {
 		if errors.Is(err, store.ErrHeld) {
 			log.Info().Str("server", item.server.Name).Str("title", item.row.Title).Str("reason", "held").
 				Msg("Skipped follow-up refresh")
-			return false, nil
+			return res, nil
 		}
 		gone := errors.Is(err, plex.ErrNotFound)
-		if end, stop := r.settleFailed(ctx, item, run, "refresh", err); end || gone {
+		if end, stop := r.settleFailed(ctx, item, "refresh", err); end || gone {
 			if item.cached && !gone {
 				stop = errors.Join(stop, r.addHold(ctx, item))
 			}
-			return false, stop
+			return res, stop
 		}
 	}
 	if !item.cached {
-		return false, nil
+		return res, nil
 	}
-	return r.followUpCheck(ctx, item, run, followUp{chain: chainOf(match, refresh), guid: guid})
+	res.Checked, err = r.followUpCheck(ctx, item, run, followUp{chain: chainOf(match, refresh), guid: guid})
+	return res, err
 }
 
 // followUp is what the checks after an accepted request confirm: the write
@@ -430,13 +470,12 @@ const (
 // when a check saved what it read, or found that a run had completed or
 // removed the row meanwhile, and false after a yield. When the checks after
 // a match end without the GUID of the match, it saves a hold for the item.
-// err is the error of settleFailed or of that hold, or for a run the error
-// of ctx.
+// err is the error of settleFailed or of that hold, or the error of ctx.
 func (r *Refresher) followUpCheck(ctx context.Context, item manualItem, run *serverRun, fu followUp) (checked bool, err error) {
 	confirmed := fu.guid == ""
 	for _, d := range matchCheckDelays {
 		if err := r.sleep(ctx, d); err != nil {
-			return checked, errors.Join(runError(run, err), r.holdUnconfirmed(ctx, item, confirmed))
+			return checked, errors.Join(err, r.holdUnconfirmed(ctx, item, confirmed))
 		}
 		step, err := r.checkHeld(ctx, item, run, fu)
 		if step == stepSettled {
@@ -444,7 +483,7 @@ func (r *Refresher) followUpCheck(ctx context.Context, item manualItem, run *ser
 			return true, err
 		}
 		if err != nil {
-			if end, stop := r.settleFailed(ctx, item, run, "check", err); end {
+			if end, stop := r.settleFailed(ctx, item, "check", err); end {
 				return checked, errors.Join(stop, r.holdUnconfirmed(ctx, item, confirmed))
 			}
 			continue
@@ -458,14 +497,6 @@ func (r *Refresher) followUpCheck(ctx context.Context, item manualItem, run *ser
 		confirmed, checked = true, true
 	}
 	return checked, r.holdUnconfirmed(ctx, item, confirmed)
-}
-
-// runError returns err for a run, and nil for a manual action (run nil).
-func runError(run *serverRun, err error) error {
-	if run == nil {
-		return nil
-	}
-	return err
 }
 
 // holdUnconfirmed saves a hold for the item unless a check confirmed the
@@ -498,28 +529,28 @@ func (r *Refresher) addHold(ctx context.Context, item manualItem) error {
 
 // settleFailed handles the failed step of settleMatch and reports whether
 // the follow-up ends, with the error that settleMatch then returns: a store
-// error, or the error of stopError for a run. It logs any other failure.
-func (r *Refresher) settleFailed(ctx context.Context, item manualItem, run *serverRun, step string, err error) (bool, error) {
+// error, or the error of stopError. It logs any other failure.
+func (r *Refresher) settleFailed(ctx context.Context, item manualItem, step string, err error) (bool, error) {
 	if errors.Is(err, ErrStore) {
 		return true, err
 	}
 	r.logSettleFailure(item, step, err)
 	stop := stopError(ctx, err)
-	if stop == nil || run == nil {
-		return stop != nil, nil
-	}
-	return true, stop
+	return stop != nil, stop
 }
 
 // followUpRefresh sends and records the refresh after the accepted match
 // attempt match to guid: a manual request when run is nil, or else a
 // request of run. It returns the attempt of the refresh also with an error
-// answer, and whether Plex had merged the item (recordFollowUpGone).
-func (r *Refresher) followUpRefresh(ctx context.Context, item manualItem, run *serverRun, match int64, guid string) (store.AttemptResult, bool, error) {
+// answer, and what Plex answered. A run counts its failed refresh itself, so
+// its answer only tells whether Plex had merged the item
+// (recordFollowUpGone).
+func (r *Refresher) followUpRefresh(ctx context.Context, item manualItem, run *serverRun, match int64, guid string) (store.AttemptResult, answer, error) {
 	if run == nil {
-		return r.sendManual(ctx, item.server, item.row, item.cached, nil, guid)
+		return r.sendManual(ctx, item, nil, guid)
 	}
-	return r.runRefresh(ctx, run, item.row, match, guid)
+	res, merged, err := r.runRefresh(ctx, run, item.row, match, guid)
+	return res, answer{merged: merged}, err
 }
 
 func (r *Refresher) logSettleFailure(item manualItem, step string, err error) {
@@ -531,9 +562,11 @@ func (r *Refresher) logSettleFailure(item manualItem, step string, err error) {
 // refresh if fm is nil, and records the result. guid is the GUID of the
 // match that the refresh follows up, or "": a 404 answer of a cached item
 // then looks up a merge (recordFollowUpGone). It returns the attempt of the
-// request, whether it recorded a merge, and the error of the request, or an
-// error that wraps ErrNotSent when it sent nothing.
-func (r *Refresher) sendManual(ctx context.Context, srv Server, it store.Item, cached bool, fm *fixMatch, guid string) (store.AttemptResult, bool, error) {
+// request, what Plex answered, and the error of the request, a store error
+// (ErrStore) when the record failed, or an error that wraps ErrNotSent when
+// it sent nothing.
+func (r *Refresher) sendManual(ctx context.Context, item manualItem, fm *fixMatch, guid string) (store.AttemptResult, answer, error) {
+	srv, it, cached := item.server, item.row, item.cached
 	action, send := store.ActionRefresh, refreshSend(srv, it.RatingKey)
 	if fm != nil {
 		action, send = fm.action, matchSend(srv, it.RatingKey, fm)
@@ -542,28 +575,35 @@ func (r *Refresher) sendManual(ctx context.Context, srv Server, it store.Item, c
 		Action: action, Match: target(fm)}
 	res, err := r.sendWrite(ctx, srv, store.AttemptSpec{RatingKey: it.RatingKey, Action: action}, send)
 	if errors.Is(err, ErrNotSent) {
-		return res, false, err
+		return res, answer{}, err
 	}
+	var ans answer
+	ans.failed = err != nil && !errors.Is(err, plex.ErrNotFound)
 	req.Accepted, req.Attempt = err == nil, res
 	if err != nil {
 		req.Error = err.Error()
 	}
 	m := store.ManualRecord{Request: req, Snapshot: it, Cached: cached, Gone: errors.Is(err, plex.ErrNotFound)}
-	var merged bool
 	if m.Gone && cached && guid != "" {
-		merged, err = r.recordFollowUpGone(ctx, srv, nil, it, guid, err, func(key string) (store.Item, bool, error) {
+		ans.merged, err = r.recordFollowUpGone(ctx, srv, item.completed, it, guid, err, func(key string) (store.Item, bool, error) {
 			m.Merged = key
-			wroteMerge, err := r.store.RecordManual(m)
-			return it, wroteMerge, err
+			return r.store.RecordManual(m)
 		})
-	} else if _, recordErr := r.store.RecordManual(m); recordErr != nil {
+	} else if _, _, recordErr := r.store.RecordManual(m); recordErr != nil {
 		err = fmt.Errorf("%w: %w", ErrStore, recordErr)
 	}
 	if errors.Is(err, ErrStore) {
-		return res, false, err
+		return res, answer{failed: ans.failed}, err
 	}
 	itemEvent(log.Info(), srv.Name, r.logLibrary(it), it).Str("action", string(action)).Bool("accepted", req.Accepted).Msg("Sent manual request")
-	return res, merged, err
+	return res, ans, err
+}
+
+// answer is what Plex answered a sent request, apart from a store error of
+// its record.
+type answer struct {
+	merged bool // a 404 after a match was a merge, which the store recorded
+	failed bool // Plex answered with an error other than 404
 }
 
 func (r *Refresher) logLibrary(row store.Item) plex.Library {
@@ -619,8 +659,8 @@ func (r *Refresher) checkHeld(ctx context.Context, item manualItem, run *serverR
 		return step, err
 	}
 	lib := r.logLibrary(row)
-	if fixed && run != nil {
-		run.complete(lib.Title, prev)
+	if complete := item.completer(run); fixed && complete != nil {
+		complete(lib.Title, prev)
 	}
 	// The saved reasons include a mismatched value that the check kept.
 	saved := row
@@ -684,8 +724,7 @@ func runIDOf(run *serverRun) int64 {
 // after a match (fu.guid), it looks up a merge, and records the item as
 // merged or gone (recordCheckGone). It returns stepSettled once the store
 // removed the row, or stepYielded when the store yielded the save. A failed
-// lookup that stops the server (stopError) comes with either step for a
-// run, and is only logged for a manual action.
+// lookup that stops the server (stopError) comes with either step.
 func (r *Refresher) checkGone(ctx context.Context, item manualItem, run *serverRun, fu followUp, obs store.Observation) (checkStep, error) {
 	merged, lookupErr := r.lookupMerge(ctx, item.server, item.row, fu.guid)
 	removed, wroteMerge, err := r.recordCheckGone(item, run, obs, merged)
@@ -694,10 +733,10 @@ func (r *Refresher) checkGone(ctx context.Context, item manualItem, run *serverR
 		return step, err
 	}
 	if wroteMerge {
-		r.logMerge(run, item.server, removed, fu.guid, merged)
+		r.logMerge(item.completer(run), item.server, removed, fu.guid, merged)
 	}
 	if lookupErr != nil {
-		return step, runError(run, stopError(ctx, lookupErr))
+		return step, stopError(ctx, lookupErr)
 	}
 	return step, nil
 }

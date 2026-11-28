@@ -84,6 +84,25 @@ func TestRefreshItemRecordsAMerge(t *testing.T) {
 	}
 }
 
+// A bulk refresh counts a merge after its match as a completion of the
+// bulk run, and as fixed by the accepted match.
+func TestBulkCountsAMerge(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	fp.refreshErrs["101"] = plex.ErrNotFound
+	fp.lists[guidKey(moviesLib, "plex://movie/m")] = keptItem("plex://movie/m")
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+
+	if _, err := jobs.BulkRefresh(testServer, []string{"101"}); err != nil {
+		t.Fatal(err)
+	}
+	jobs.wg.Wait()
+	f.wantMerged(testServer, "1", "101", f.matchRequest("101").Action)
+	if run := f.onlyRun(); run.Completed != 1 || run.Fixed != 1 || run.Failed != 0 {
+		t.Errorf("run = %+v, want 1 completed, 1 fixed, and no failure", run)
+	}
+}
+
 // A run counts a merge as a completion after a match, and the item keeps
 // the outcome of the accepted match.
 func TestRunMatchRecordsAMerge(t *testing.T) {

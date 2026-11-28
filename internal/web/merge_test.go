@@ -74,7 +74,7 @@ type mergedActions struct {
 
 func (a mergedActions) RefreshItem(_ context.Context, server, key string) (refresher.RefreshResult, error) {
 	req := store.Request{Server: server, RatingKey: key, At: testNow, Source: store.SourceManual, Action: store.ActionRefresh}
-	_, err := a.db.RecordManual(store.ManualRecord{Request: req, Cached: true, Gone: true, Merged: "564849"})
+	_, _, err := a.db.RecordManual(store.ManualRecord{Request: req, Cached: true, Gone: true, Merged: "564849"})
 	return refresher.RefreshResult{Match: a.match, Checked: true}, err
 }
 

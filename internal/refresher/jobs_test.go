@@ -36,6 +36,165 @@ func TestJobsBulkRefreshesIgnoredItem(t *testing.T) {
 	}
 }
 
+// A bulk refresh handles each item as Refresh now does: it applies the
+// automatic fix match of an unmatched item and checks it until the check
+// completes the item.
+func TestJobsBulkAppliesTheAutomaticMatch(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+
+	id, err := jobs.BulkRefresh(testServer, []string{"101"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs.wg.Wait()
+	items, err := f.store.RunItems(t.Context(), id)
+	if err != nil || len(items) != 1 || items[0].Outcome != store.ItemAccepted {
+		t.Fatalf("results = %+v, %v", items, err)
+	}
+	wantCalls(t, sends(fp.calls), "Match 101 plex://movie/m", "Refresh 101")
+	if _, found := f.row(testServer, "1", "101"); found {
+		t.Error("complete item still in the cache")
+	}
+	if run := f.onlyRun(); run.Matched != 1 || run.Refreshed != 1 || run.Completed != 1 || run.Fixed != 1 {
+		t.Errorf("run = %+v, want 1 match, 1 refresh, 1 completed, and 1 fixed", run)
+	}
+}
+
+// An unavailable server in the follow-up of an accepted match ends the job
+// as failed: the matched item stays accepted, and the next item is not
+// reached.
+func TestJobsBulkUnavailableFollowUpEndsTheJob(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	fp.refreshErrs["101"] = plex.ErrUnavailable
+	f.seed(testServer, moviesLib, incompleteItem("102"), store.NoSummary, 0)
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+
+	id, err := jobs.BulkRefresh(testServer, []string{"101", "102"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs.wg.Wait()
+	items, err := f.store.RunItems(t.Context(), id)
+	if err != nil || len(items) != 2 || items[0].Outcome != store.ItemAccepted || items[1].Outcome != store.ItemNotReached {
+		t.Fatalf("results = %+v, %v", items, err)
+	}
+	wantCalls(t, sends(fp.calls), "Match 101 plex://movie/m", "Refresh 101")
+	if run := f.onlyRun(); run.Status != store.RunFailed || run.Matched != 1 || run.Refreshed != 1 || run.Failed != 1 {
+		t.Errorf("run = %+v, want failed with 1 match, 1 refresh, and 1 failure", run)
+	}
+}
+
+// failRefreshRecord fails the record of each manual refresh.
+type failRefreshRecord struct{ Store }
+
+func (s failRefreshRecord) RecordManual(m store.ManualRecord) (store.Item, bool, error) {
+	if m.Action == store.ActionRefresh {
+		return store.Item{}, false, errRun
+	}
+	return s.Store.RecordManual(m)
+}
+
+// A follow-up refresh that Plex rejected counts as a failure also when its
+// record fails, and the store failure ends the job.
+func TestJobsBulkCountsRejectedRefreshWhoseRecordFailed(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	fp.refreshErrs["101"] = errors.New("internal server error")
+	f.r.store = failRefreshRecord{Store: f.store}
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+
+	id, err := jobs.BulkRefresh(testServer, []string{"101"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs.wg.Wait()
+	items, err := f.store.RunItems(t.Context(), id)
+	if err != nil || len(items) != 1 || items[0].Outcome != store.ItemAccepted {
+		t.Fatalf("results = %+v, %v", items, err)
+	}
+	if run := f.onlyRun(); run.Status != store.RunFailed || run.Refreshed != 1 || run.Failed != 1 {
+		t.Errorf("run = %+v, want failed with 1 refresh and 1 failure", run)
+	}
+}
+
+// A follow-up refresh that found the item gone is no failure, also when its
+// record fails; the store failure ends the job.
+func TestJobsBulkGoneRefreshWhoseRecordFailedIsNoFailure(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	fp.refreshErrs["101"] = plex.ErrNotFound
+	f.r.store = failRefreshRecord{Store: f.store}
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+
+	if _, err := jobs.BulkRefresh(testServer, []string{"101"}); err != nil {
+		t.Fatal(err)
+	}
+	jobs.wg.Wait()
+	if run := f.onlyRun(); run.Status != store.RunFailed || run.Refreshed != 1 || run.Failed != 0 {
+		t.Errorf("run = %+v, want failed with 1 refresh and no failure", run)
+	}
+}
+
+// An item that Plex no longer has when the fix match search reads it gets
+// the plain refresh, which records it gone, and the job goes on with the
+// next item.
+func TestJobsBulkGoneDuringSearchContinues(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	fp.pathErrs["101"] = plex.ErrNotFound
+	fp.refreshErrs["101"] = plex.ErrNotFound
+	f.seed(testServer, moviesLib, incompleteItem("102"), store.NoSummary, 0)
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+
+	id, err := jobs.BulkRefresh(testServer, []string{"101", "102"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs.wg.Wait()
+	items, err := f.store.RunItems(t.Context(), id)
+	if err != nil || len(items) != 2 || items[0].Outcome != store.ItemGone || items[1].Outcome != store.ItemAccepted {
+		t.Fatalf("results = %+v, %v", items, err)
+	}
+	wantCalls(t, sends(fp.calls), "Refresh 101", "Refresh 102")
+	if !slices.Contains(fp.calls, "ItemWithPaths 101") {
+		t.Errorf("calls = %v, want the read of the fix match search of 101", fp.calls)
+	}
+}
+
+// The end of the job during the fix match search of an item sends nothing,
+// and the item keeps not-reached.
+func TestJobsBulkCanceledDuringSearch(t *testing.T) {
+	f, fp := refreshNowFixture(t)
+	jobs := NewJobs(f.r)
+	t.Cleanup(jobs.Close)
+	ids := make(chan int64, 1)
+	fp.onCall = func(call string) {
+		if call == "ItemWithPaths 101" {
+			if err := jobs.Cancel(<-ids); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+
+	runID, err := jobs.BulkRefresh(testServer, []string{"101"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids <- runID
+	jobs.wg.Wait()
+	items, err := f.store.RunItems(t.Context(), runID)
+	if err != nil || len(items) != 1 || items[0].Outcome != store.ItemNotReached {
+		t.Fatalf("results = %+v, %v", items, err)
+	}
+	wantCalls(t, sends(fp.calls))
+	if run := f.onlyRun(); run.Status != store.RunCanceled {
+		t.Errorf("run status = %q, want canceled", run.Status)
+	}
+}
+
 func TestJobsScheduledSkipsOverlappingStart(t *testing.T) {
 	buf := captureJobsLog(t)
 
